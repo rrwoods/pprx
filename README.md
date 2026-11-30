@@ -84,7 +84,13 @@ The project's virtualenv is named `pprx` and is managed by virtualenvwrapper, so
    ```
    Edit `.env` to configure your `DJANGO_SECRET_KEY` and optional 3icecream / email credentials. (When running locally, SQLite at `pprx.db` is used automatically if `DATABASE_URL` is omitted).
 
-7. **Run the local development server** (from `pprxweb/`, with `pprx` active):
+7. **Initialize the local database** (from `pprxweb/`, with `pprx` active):
+   ```bash
+   python manage.py bootstrap_dev
+   ```
+   This applies migrations on an empty database and loads Base Data (`basedata.json`) plus a sanitized Catalog (`catalog.json`) with zero User data.
+
+8. **Run the local development server** (from `pprxweb/`, with `pprx` active):
    ```bash
    python manage.py runserver
    ```
