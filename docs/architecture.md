@@ -105,8 +105,10 @@ Offline batch processing pipeline executed out-of-band:
 - **Location**: `pprxweb/scorebrowser/management/commands/isotonicspice.py`
 - **Hazard**: Uses single-element mutable lists `[quality]` inside assumption dictionaries as primitive pointers to allow mutable reference passing across regression steps.
 
-### 5. Migration Chain Cannot Be Replayed on an Empty Database
-- **Location**: `pprxweb/scorebrowser/migrations/` (first failure: `0017_event_data.py`)
-- **Hazard**: Data migrations look up `Chart` rows by song title, but Songs and Charts are populated out-of-band by `updatecharts` (from 3icecream's `songdata.js`), not by migrations. On a fresh database the lookups return `None` and `0017` fails with `NOT NULL constraint failed: scorebrowser_chartunlock.chart_id`. Production only works because its database was built up gradually, with `updatecharts` run between migrations. Consequences: no fresh environment can be built from migrations alone, and `manage.py test` cannot build a test database.
-- **Second blocker**: `0034` imports today's `scorebrowser.models.default_region`, which queries `Region.user_default`, a column added in `0078`. Replay fails there even without any Catalog data.
-- **Resolution**: Test databases skip `scorebrowser` migrations and build the schema from models ([ADR-0006](adr/0006-test-schema-built-from-models.md), tracked by [#64](https://github.com/rrwoods/pprx/issues/64)). Catalog changes no longer go through migrations ([ADR-0005](adr/0005-catalog-changes-through-admin-not-migrations.md)). Replaying the chain for new-developer environments is tracked by [#65](https://github.com/rrwoods/pprx/issues/65).
+### 5. Historical Migration Chain (`0001`–`0205`) Cannot Be Replayed Directly
+- **Location**: `pprxweb/scorebrowser/migrations/` (squashed by `0001_initial_squashed_0205_remove_user_pulling_scores_and_more.py`)
+- **Context**: The historical migrations (`0001`–`0205`) include ~140 Catalog data migrations that fail on an empty database starting at `0017`, and `0034` imports `default_region` before `Region.user_default` exists (`0078`).
+- **Resolution**:
+  - Test databases skip `scorebrowser` migrations and build the schema from models ([ADR-0006](adr/0006-test-schema-built-from-models.md), [#64](https://github.com/rrwoods/pprx/issues/64)).
+  - Catalog changes no longer go through migrations ([ADR-0005](adr/0005-catalog-changes-through-admin-not-migrations.md)).
+  - Fresh databases replay the pure-schema squashed migration (`0001_initial_squashed_0205_remove_user_pulling_scores_and_more`), and `python manage.py bootstrap_dev` populates Base Data (`basedata.json`) plus a sanitized Catalog (`catalog.json`) ([#65](https://github.com/rrwoods/pprx/issues/65)). The replaced `0001`–`0205` files remain in place for one deploy cycle so `pprx-staging` and `pprx-prod` transition seamlessly.
