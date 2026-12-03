@@ -985,6 +985,136 @@ class SanbaiScoreSourceTests(PPRXTestCase):
         self.assertEqual(stored.score, 960000)
         self.assertEqual(stored.flare_gauge, 6)
 
+    def test_synchronize_skips_upstream_score_not_strictly_improving_on_oops(self):
+        user = create_user()
+        song = create_song(id="song_oops_skip", title="Oops Skip Song")
+        chart = create_chart(song=song, difficulty=Difficulty.objects.get(id=3), rating=12)
+        restored = UserScore.objects.create(
+            user=user,
+            chart=chart,
+            score=940000,
+            clear_type=1,
+            flare_gauge=3,
+            timestamp=1700000100,
+            current=True,
+        )
+        UserScore.objects.create(
+            user=user,
+            chart=chart,
+            score=980000,
+            clear_type=3,
+            flare_gauge=7,
+            timestamp=1700000200,
+            current=None,
+            oops=True,
+        )
+        fake = FakeScoreSource(
+            scores=[
+                UpstreamScore(
+                    song_id=song.id,
+                    difficulty=3,
+                    rating=12,
+                    song_title=song.title,
+                    score=980000,
+                    lamp=3,
+                    timestamp=1700000200,
+                    flare_gauge=7,
+                )
+            ]
+        )
+
+        result = synchronize(user, fake)
+
+        self.assertEqual(result.outcome, SynchronizationOutcome.SYNCHRONIZED)
+        self.assertEqual(result.new_scores, 0)
+        self.assertEqual(result.superseded_scores, 0)
+        self.assertEqual(UserScore.objects.filter(user=user, chart=chart).count(), 2)
+        restored.refresh_from_db()
+        self.assertTrue(restored.current)
+
+    def test_synchronize_skips_oops_score_when_no_prior_current_score_exists(self):
+        user = create_user()
+        song = create_song(id="song_oops_no_prior", title="Oops No Prior Song")
+        chart = create_chart(song=song, difficulty=Difficulty.objects.get(id=3), rating=12)
+        UserScore.objects.create(
+            user=user,
+            chart=chart,
+            score=950000,
+            clear_type=2,
+            flare_gauge=0,
+            timestamp=1700000200,
+            current=None,
+            oops=True,
+        )
+        fake = FakeScoreSource(
+            scores=[
+                UpstreamScore(
+                    song_id=song.id,
+                    difficulty=3,
+                    rating=12,
+                    song_title=song.title,
+                    score=950000,
+                    lamp=2,
+                    timestamp=1700000200,
+                    flare_gauge=None,
+                )
+            ]
+        )
+
+        result = synchronize(user, fake)
+
+        self.assertEqual(result.outcome, SynchronizationOutcome.SYNCHRONIZED)
+        self.assertEqual(result.new_scores, 0)
+        self.assertEqual(UserScore.objects.filter(user=user, chart=chart).count(), 1)
+
+    def test_synchronize_ingests_upstream_score_strictly_improving_on_oops(self):
+        user = create_user()
+        song = create_song(id="song_oops_improve", title="Oops Improve Song")
+        chart = create_chart(song=song, difficulty=Difficulty.objects.get(id=3), rating=12)
+        restored = UserScore.objects.create(
+            user=user,
+            chart=chart,
+            score=940000,
+            clear_type=1,
+            flare_gauge=3,
+            timestamp=1700000100,
+            current=True,
+        )
+        UserScore.objects.create(
+            user=user,
+            chart=chart,
+            score=980000,
+            clear_type=3,
+            flare_gauge=7,
+            timestamp=1700000200,
+            current=None,
+            oops=True,
+        )
+        fake = FakeScoreSource(
+            scores=[
+                UpstreamScore(
+                    song_id=song.id,
+                    difficulty=3,
+                    rating=12,
+                    song_title=song.title,
+                    score=985000,
+                    lamp=3,
+                    timestamp=1700000300,
+                    flare_gauge=7,
+                )
+            ]
+        )
+
+        result = synchronize(user, fake)
+
+        self.assertEqual(result.outcome, SynchronizationOutcome.SYNCHRONIZED)
+        self.assertEqual(result.superseded_scores, 1)
+        restored.refresh_from_db()
+        self.assertIsNone(restored.current)
+        new_current = UserScore.objects.get(user=user, chart=chart, current=True)
+        self.assertEqual(new_current.score, 985000)
+        self.assertFalse(new_current.oops)
+
 
 class MaintainerMailTests(PPRXTestCase):
     def test_testmail_sends_to_maintainer_email_setting(self):

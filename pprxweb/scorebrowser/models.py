@@ -139,6 +139,7 @@ class UserScore(models.Model):
     
     timestamp = models.IntegerField()
     current = models.BooleanField(null=True)
+    oops = models.BooleanField(default=False)
 
     class Meta:
         constraints = [

@@ -50,6 +50,7 @@ urlpatterns = [
 	path('set_chart_notes', views.set_chart_notes, name='set_chart_notes'),
 	path('set_chart_bookmark', views.set_chart_bookmark, name='set_chart_bookmark'),
 	path('set_chart_life4', views.set_chart_life4, name='set_chart_life4'),
+	path('mark_score_oops', views.mark_score_oops, name='mark_score_oops'),
 	path('set_selected_rank', views.set_selected_rank, name='set_selected_rank'),
 	path('set_selected_flare', views.set_selected_flare, name='set_selected_flare'),
 	path('set_trials', views.set_trials, name='set_trials'),

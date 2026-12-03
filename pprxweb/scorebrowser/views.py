@@ -519,6 +519,70 @@ def set_chart_life4(request):
 
 	return HttpResponse('Set/cleared life4 clear.')	
 
+
+def mark_score_oops(request):
+	if request.method != 'POST':
+		return HttpResponse(status=405)
+
+	if not request.user.is_authenticated:
+		return HttpResponseForbidden("You don't have permission to modify this score.")
+
+	user = get_user(request)
+	if user is None:
+		return HttpResponseForbidden("You don't have permission to modify this score.")
+
+	request_body = json.loads(request.body)
+	target_user_id = request_body.get("user_id")
+	if target_user_id is not None and int(target_user_id) != user.id:
+		return HttpResponseForbidden("You don't have permission to modify this score.")
+
+	chart_id = request_body["chart_id"]
+
+	with transaction.atomic():
+		current_score = (
+			UserScore.objects.select_for_update()
+			.filter(user=user, chart_id=chart_id, current=True)
+			.first()
+		)
+		if current_score is None:
+			return JsonResponse({"error": "No current score found."}, status=404)
+
+		current_score.oops = True
+		current_score.current = None
+		current_score.save(update_fields=["oops", "current"])
+
+		prior_score = (
+			UserScore.objects.select_for_update()
+			.filter(user=user, chart_id=chart_id, oops=False)
+			.order_by("-timestamp", "-id")
+			.first()
+		)
+		if prior_score is not None:
+			prior_score.current = True
+			prior_score.save(update_fields=["current"])
+
+	if prior_score is not None:
+		clear_type = prior_score.clear_type
+		if clear_type == 1:
+			aux_entry = UserChartAux.objects.filter(user=user, chart_id=chart_id).first()
+			if aux_entry is not None and aux_entry.life4_clear:
+				clear_type = 2
+		return JsonResponse({
+			"score": prior_score.score,
+			"clear_type": clear_type,
+			"quality": prior_score.quality,
+			"flare_gauge": prior_score.flare_gauge,
+			"timestamp": prior_score.timestamp,
+		})
+
+	return JsonResponse({
+		"score": 0,
+		"clear_type": 0,
+		"quality": None,
+		"flare_gauge": None,
+		"timestamp": 0,
+	})
+
 def set_selected_rank(request):
 	if request.method != 'POST':
 		return

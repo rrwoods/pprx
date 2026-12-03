@@ -290,6 +290,9 @@ def _synchronize_with_claim(user: User, source: UpstreamScoreSource) -> Synchron
     current_scores: dict[int, UserScore] = {
         s.chart_id: s for s in UserScore.objects.filter(user=user, current=True)
     }
+    oops_scores: dict[int, list[UserScore]] = {}
+    for oops in UserScore.objects.filter(user=user, oops=True):
+        oops_scores.setdefault(oops.chart_id, []).append(oops)
 
     formerly_current_scores: list[UserScore] = []
     new_scores: list[UserScore] = []
@@ -299,6 +302,16 @@ def _synchronize_with_claim(user: User, source: UpstreamScoreSource) -> Synchron
 
     for key, upstream in scores_lookup.items():
         chart = all_charts[key]
+        chart_oops = oops_scores.get(chart.id, ())
+        upstream_flare = upstream.flare_gauge if upstream.flare_gauge is not None else -1
+        if any(
+            upstream.score <= oops.score
+            and upstream.lamp <= oops.clear_type
+            and upstream_flare <= (oops.flare_gauge if oops.flare_gauge is not None else -1)
+            for oops in chart_oops
+        ):
+            continue
+
         old_score = current_scores.get(chart.id)
 
         if old_score is not None:
