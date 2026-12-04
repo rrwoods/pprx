@@ -7,7 +7,7 @@ from django.contrib.auth.models import User as DjangoUser
 from django.contrib.sites.shortcuts import get_current_site
 from django.core.mail import EmailMessage
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.db.models.functions import Lower
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import redirect, render
@@ -581,6 +581,107 @@ def mark_score_oops(request):
 		"quality": None,
 		"flare_gauge": None,
 		"timestamp": 0,
+	})
+
+
+def _chart_song_title(song, romanized_titles):
+	if romanized_titles and song.romanized_title:
+		return song.romanized_title
+	return song.title
+
+
+def _query_oops_candidates(user, query, filter_mode):
+	qs = (
+		UserScore.objects.filter(user=user, current=True, oops=False)
+		.select_related("chart__song", "chart__difficulty")
+	)
+	if query:
+		qs = qs.filter(
+			Q(chart__song__title__icontains=query)
+			| Q(chart__song__romanized_title__icontains=query)
+			| Q(chart__song__searchable_title__icontains=query)
+			| Q(chart__song__alternate_title__icontains=query)
+		)
+		limit = 50
+	else:
+		limit = 100 if filter_mode == "all" else 25
+
+	candidates = list(qs.order_by("-timestamp", "-id")[:limit])
+	chart_ids = [s.chart_id for s in candidates]
+	prior_by_chart = {}
+	if chart_ids:
+		for prior in (
+			UserScore.objects.filter(
+				user=user,
+				chart_id__in=chart_ids,
+				oops=False,
+				current__isnull=True,
+			)
+			.order_by("chart_id", "-timestamp", "-id")
+		):
+			if prior.chart_id not in prior_by_chart:
+				prior_by_chart[prior.chart_id] = prior.score
+
+	return [
+		{
+			"chart_id": s.chart_id,
+			"song_title": _chart_song_title(s.chart.song, user.romanized_titles),
+			"difficulty": s.chart.difficulty.name,
+			"rating": s.chart.rerate if s.chart.rerate is not None else s.chart.rating,
+			"score": s.score,
+			"timestamp": s.timestamp,
+			"prior_score": prior_by_chart.get(s.chart_id),
+		}
+		for s in candidates
+	]
+
+
+def _serialize_oops_history(user, limit=50):
+	oopsed = (
+		UserScore.objects.filter(user=user, oops=True)
+		.select_related("chart__song", "chart__difficulty")
+		.order_by("-timestamp", "-id")[:limit]
+	)
+	return [
+		{
+			"chart_id": s.chart_id,
+			"song_title": _chart_song_title(s.chart.song, user.romanized_titles),
+			"difficulty": s.chart.difficulty.name,
+			"rating": s.chart.rerate if s.chart.rerate is not None else s.chart.rating,
+			"score": s.score,
+			"timestamp": s.timestamp,
+		}
+		for s in oopsed
+	]
+
+
+@login_required(login_url='login')
+def oops_scores(request):
+	user = get_user(request)
+	if not user:
+		return redirect('link_sanbai')
+
+	if not request.user.email:
+		return redirect('update_email')
+
+	return render(request, 'scorebrowser/oops.html', {
+		'initial_candidates': _query_oops_candidates(user, '', 'recent'),
+		'oops_history': _serialize_oops_history(user),
+	})
+
+
+def oops_search(request):
+	if not request.user.is_authenticated:
+		return HttpResponseForbidden("You don't have permission to view these scores.")
+
+	user = get_user(request)
+	if user is None:
+		return HttpResponseForbidden("You don't have permission to view these scores.")
+
+	query = request.GET.get('q', '').strip()
+	filter_mode = request.GET.get('filter', 'recent')
+	return JsonResponse({
+		"scores": _query_oops_candidates(user, query, filter_mode),
 	})
 
 def set_selected_rank(request):

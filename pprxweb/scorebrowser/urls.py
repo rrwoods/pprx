@@ -38,6 +38,8 @@ urlpatterns = [
 	path('scores/<user_id>', views.scores, name='scores'),
 	path('scores', views.my_scores, name='scores'),
 	path('unlocks', views.unlocks, name='unlocks'),
+	path('oops', views.oops_scores, name='oops_scores'),
+	path('oops_search', views.oops_search, name='oops_search'),
 
 	# ajax db requests
 	path('set_profile_visibility', views.set_profile_visibility, name='set_profile_visibility'),

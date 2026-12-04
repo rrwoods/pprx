@@ -156,3 +156,116 @@ class MarkScoreOopsTests(PPRXTestCase):
         other_score.refresh_from_db()
         self.assertFalse(other_score.oops)
         self.assertTrue(other_score.current)
+
+
+class OopsPageAndSearchTests(PPRXTestCase):
+    def _create_logged_in_user(self, romanized_titles=False):
+        django_user = DjangoUser.objects.create_user(
+            username=f"dj_{DjangoUser.objects.count() + 1}",
+            email="user@example.com",
+        )
+        user = create_user(
+            django_user=django_user,
+            webhooked=True,
+            romanized_titles=romanized_titles,
+        )
+        self.client.force_login(django_user)
+        return user
+
+    def test_oops_page_requires_login(self):
+        response = self.client.get(reverse("oops_scores"))
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={reverse('oops_scores')}",
+            fetch_redirect_response=False,
+        )
+
+    def test_oops_page_requires_linked_user(self):
+        django_user = DjangoUser.objects.create_user(username="unlinked", email="user@example.com")
+        self.client.force_login(django_user)
+        response = self.client.get(reverse("oops_scores"))
+        self.assertRedirects(response, reverse("link_sanbai"), fetch_redirect_response=False)
+
+    def test_unlocks_page_links_to_oops_page(self):
+        self._create_logged_in_user()
+        response = self.client.get(reverse("unlocks"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, reverse("oops_scores"))
+
+    def test_oops_page_renders_candidates_with_prior_score_and_history(self):
+        user = self._create_logged_in_user()
+        song = create_song(title="CARTOON HEROES")
+        chart = create_chart(song=song, rating=16)
+        create_user_score(
+            user=user,
+            chart=chart,
+            score=996330,
+            clear_type=4,
+            timestamp=1000,
+            current=None,
+        )
+        create_user_score(
+            user=user,
+            chart=chart,
+            score=999530,
+            clear_type=4,
+            timestamp=2000,
+            current=True,
+        )
+        oopsed_song = create_song(title="Valkyrie dimension")
+        oopsed_chart = create_chart(song=oopsed_song, rating=18)
+        create_user_score(
+            user=user,
+            chart=oopsed_chart,
+            score=987400,
+            clear_type=3,
+            timestamp=1500,
+            current=None,
+            oops=True,
+        )
+
+        response = self.client.get(reverse("oops_scores"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["initial_candidates"],
+            [
+                {
+                    "chart_id": chart.id,
+                    "song_title": "CARTOON HEROES",
+                    "difficulty": chart.difficulty.name,
+                    "rating": 16,
+                    "score": 999530,
+                    "timestamp": 2000,
+                    "prior_score": 996330,
+                }
+            ],
+        )
+        self.assertEqual(len(response.context["oops_history"]), 1)
+        self.assertEqual(response.context["oops_history"][0]["song_title"], "Valkyrie dimension")
+        self.assertEqual(response.context["oops_history"][0]["score"], 987400)
+
+    def test_oops_search_requires_auth(self):
+        response = self.client.get(reverse("oops_search"), {"q": "MAX"})
+        self.assertEqual(response.status_code, 403)
+
+    def test_oops_search_filters_by_title_and_scopes_to_user(self):
+        user = self._create_logged_in_user()
+        other_user = create_user(with_django_user=True)
+
+        max_song = create_song(title="MAX 300")
+        other_song = create_song(title="Sector")
+        max_chart = create_chart(song=max_song, rating=15)
+        sector_chart = create_chart(song=other_song, rating=16)
+
+        create_user_score(user=user, chart=max_chart, score=999590, clear_type=4, timestamp=2000, current=True)
+        create_user_score(user=user, chart=sector_chart, score=999570, clear_type=4, timestamp=2100, current=True)
+        create_user_score(user=other_user, chart=max_chart, score=999990, clear_type=5, timestamp=2200, current=True)
+
+        response = self.client.get(reverse("oops_search"), {"q": "max"})
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(len(payload["scores"]), 1)
+        self.assertEqual(payload["scores"][0]["chart_id"], max_chart.id)
+        self.assertEqual(payload["scores"][0]["score"], 999590)

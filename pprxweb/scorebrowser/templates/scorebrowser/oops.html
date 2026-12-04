@@ -1,0 +1,52 @@
+{% extends "scorebrowser/base.html" %}
+{% load static %}
+
+{% block title %}Oops a score — PPR X{% endblock %}
+
+{% block scripts %}
+	<script src="{% static 'oops-2.2.15.js' %}"></script>
+	<link rel="stylesheet" href="{% static 'oops-2.2.15.css' %}">
+{% endblock %}
+
+{% block content %}
+	{% csrf_token %}
+
+	<div class="oops-container">
+		<div class="oops-header">
+			<h1>Oops a score</h1>
+			<a href="{% url 'unlocks' %}">← Back to preferences</a>
+		</div>
+		<p>Mark a synced score as not yours. If you have an earlier score on that chart, it will be restored.</p>
+
+		<div id="oops-status" hidden></div>
+
+		<div class="oops-controls">
+			<input id="oops-search" type="search" placeholder="Search song title..." autocomplete="off" />
+			<div class="oops-filter-group">
+				<button type="button" class="oops-filter-btn active" data-filter="recent">Recent</button>
+				<button type="button" class="oops-filter-btn" data-filter="all">All</button>
+			</div>
+		</div>
+
+		<div id="oops-candidate-list" class="oops-list"></div>
+
+		<details id="oops-history-details">
+			<summary>Previously oopsed scores (<span id="oops-history-count">0</span>)</summary>
+			<div id="oops-history-list" class="oops-list"></div>
+		</details>
+	</div>
+
+	<dialog id="oops-confirm-dialog">
+		<h3>Mark score as not yours?</h3>
+		<p id="oops-dialog-song"></p>
+		<p id="oops-dialog-score"></p>
+		<p id="oops-dialog-restore"></p>
+		<div class="oops-dialog-actions">
+			<button type="button" id="oops-confirm-cancel">Cancel</button>
+			<button type="button" id="oops-confirm-submit" class="oops-danger-btn">Mark as oops</button>
+		</div>
+	</dialog>
+
+	{{ initial_candidates|json_script:"initial-candidates-data" }}
+	{{ oops_history|json_script:"oops-history-data" }}
+{% endblock %}

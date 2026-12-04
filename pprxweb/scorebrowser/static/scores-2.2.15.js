@@ -440,8 +440,7 @@ $(document).ready(function () {
 					var notesButton = `<button class="notes-button">${notesIcon}</button>`
 					var bookmarkFile = row.bookmarked ? 'saved.png' : 'save.png'
 					var bookmarkButton = `<button class="bookmark-button"><img src="/static/${bookmarkFile}" class="inline-image"></button>`
-					var oopsButton = (row.score > 0 || row.clear_type > 0) ? ' <button class="oops-button" title="Mark score as not yours">🚫</button>' : ''
-					return `${hideButton} ${notesButton} ${bookmarkButton}${oopsButton}`
+					return `${hideButton} ${notesButton} ${bookmarkButton}`
 				}
 			},
 			// 4:
@@ -943,34 +942,7 @@ $(document).ready(function () {
 		
 		$("#flare-rank").text(currentFlareRank)
 	}
-	var savedOopsReloadState = sessionStorage.getItem('pprx_oops_reload_state')
-	if (savedOopsReloadState) {
-		sessionStorage.removeItem('pprx_oops_reload_state')
-		try {
-			var reloadState = JSON.parse(savedOopsReloadState)
-			if (Array.isArray(reloadState.hidden) && reloadState.hidden.length > 0) {
-				userHidChartIds = reloadState.hidden
-				updateHiddenChartsUi()
-			}
-			if (reloadState.manualFlares && Object.keys(reloadState.manualFlares).length > 0) {
-				scoresTable.rows().every(function() {
-					var d = this.data()
-					if (Object.prototype.hasOwnProperty.call(reloadState.manualFlares, d.chart_id)) {
-						d.flare_gauge = reloadState.manualFlares[d.chart_id]
-						d.manual_flare = true
-						this.invalidate()
-					}
-				})
-				$("#manual-flare-explanation").show()
-			}
-		} catch (e) {
-			// Ignore malformed sessionStorage state
-		}
-	}
 	computeFlareSummary()
-	if (savedOopsReloadState) {
-		redrawTable(false)
-	}
 
 	var spiceHeader = scoresTable.column(8).header()
 	$(spiceHeader).addClass('tooltip').attr('title', "How hard a chart is to score, relative to all other charts (not just of the same rating).")
@@ -1130,42 +1102,6 @@ $(document).ready(function () {
 			}),
 		})
 		evaluateRanks()
-	})
-
-	$('#scores').on('click', 'button.oops-button', function() {
-		var rowData = scoresTable.row($(this).parents('tr')).data()
-		var scoreText = rowData.score.toLocaleString()
-		var chartLabel = `${rowData.song_name.title} (${rowData.difficulty.name} ${rowData.difficulty.rating})`
-		if (!confirm(`Mark ${scoreText} on ${chartLabel} as not yours? This will restore your previous score if one exists.`)) {
-			return
-		}
-
-		var manualFlares = {}
-		scoresTable.rows().every(function() {
-			var d = this.data()
-			if (d.manual_flare) {
-				manualFlares[d.chart_id] = d.flare_gauge
-			}
-		})
-		sessionStorage.setItem('pprx_oops_reload_state', JSON.stringify({
-			hidden: userHidChartIds,
-			manualFlares: manualFlares,
-		}))
-
-		$.ajax({
-			type: "POST",
-			url: "/scorebrowser/mark_score_oops",
-			headers: {'X-CSRFToken': csrfToken},
-			data: JSON.stringify({
-				chart_id: rowData.chart_id,
-			}),
-			success: function() {
-				location.reload()
-			},
-			error: function() {
-				sessionStorage.removeItem('pprx_oops_reload_state')
-			},
-		})
 	})
 
 	$('button.unhide-button').click(function () {

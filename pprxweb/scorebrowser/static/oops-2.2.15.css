@@ -1,0 +1,114 @@
+.oops-container {
+	max-width: 720px;
+}
+
+.oops-header {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 1em;
+	flex-wrap: wrap;
+}
+
+.oops-controls {
+	display: flex;
+	gap: 0.5em;
+	margin-bottom: 1em;
+	flex-wrap: wrap;
+}
+
+#oops-search {
+	flex: 1 1 220px;
+	padding: 0.5em 0.75em;
+	font-size: 1em;
+}
+
+.oops-filter-group {
+	display: inline-flex;
+}
+
+.oops-filter-btn {
+	padding: 0.5em 0.9em;
+	border: 1px solid #888;
+	background: #f5f5f5;
+	cursor: pointer;
+}
+
+.oops-filter-btn.active {
+	background: #222;
+	color: #fff;
+	border-color: #222;
+}
+
+.oops-list {
+	border: 1px solid #ccc;
+	border-radius: 4px;
+	margin-bottom: 1.5em;
+}
+
+.oops-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75em;
+	padding: 0.65em 0.85em;
+	border-bottom: 1px solid #e0e0e0;
+}
+
+.oops-row:last-child {
+	border-bottom: none;
+}
+
+.oops-row-info {
+	min-width: 0;
+}
+
+.oops-song-title {
+	font-weight: bold;
+	word-break: break-word;
+}
+
+.oops-row-meta {
+	font-size: 0.9em;
+	color: #555;
+	margin-top: 0.15em;
+}
+
+.oops-row-btn {
+	padding: 0.55em 0.9em;
+	min-height: 40px;
+	flex-shrink: 0;
+	cursor: pointer;
+}
+
+.oops-empty {
+	padding: 1em;
+	color: #666;
+}
+
+#oops-confirm-dialog {
+	max-width: 420px;
+	width: calc(100% - 2em);
+	border: 1px solid #888;
+	border-radius: 6px;
+	padding: 1.25em;
+}
+
+#oops-confirm-dialog::backdrop {
+	background: rgba(0, 0, 0, 0.45);
+}
+
+.oops-dialog-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.5em;
+	margin-top: 1.25em;
+}
+
+.oops-danger-btn {
+	background: #b00020;
+	color: #fff;
+	border: 1px solid #90001a;
+	padding: 0.5em 0.9em;
+	cursor: pointer;
+}

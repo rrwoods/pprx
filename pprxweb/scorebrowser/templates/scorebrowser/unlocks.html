@@ -66,6 +66,11 @@
 		{% csrf_token %}
 	</form></p>
 
+	<p>
+		<a href="{% url 'oops_scores' %}"><button type="button">Oops a score...</button></a>
+		-- Mark a synced score as not yours.
+	</p>
+
 	<h1>Unlocks</h1>
 
 	<p>Each checkbox on this page is one unlock "task" -- a course trial completion, an extra savior chart unlock, or a special event milestone.  Check the boxes of all of the ones you have completed!</p>
