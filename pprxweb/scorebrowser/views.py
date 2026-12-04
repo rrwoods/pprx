@@ -7,7 +7,7 @@ from django.contrib.auth.models import User as DjangoUser
 from django.contrib.sites.shortcuts import get_current_site
 from django.core.mail import EmailMessage
 from django.db import transaction
-from django.db.models import Max, Q
+from django.db.models import Max
 from django.db.models.functions import Lower
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import redirect, render
@@ -591,23 +591,36 @@ def _chart_song_title(song, romanized_titles):
 
 
 def _query_oops_candidates(user, query, filter_mode):
-	qs = (
+	base_qs = (
 		UserScore.objects.filter(user=user, current=True, oops=False)
-		.select_related("chart__song", "chart__difficulty")
+		.order_by("-timestamp", "-id")
+		.values_list(
+			"chart_id",
+			"score",
+			"timestamp",
+			"chart__rating",
+			"chart__rerate",
+			"chart__difficulty__name",
+			"chart__song__title",
+			"chart__song__romanized_title",
+			"chart__song__searchable_title",
+			"chart__song__alternate_title",
+		)
 	)
 	if query:
-		qs = qs.filter(
-			Q(chart__song__title__icontains=query)
-			| Q(chart__song__romanized_title__icontains=query)
-			| Q(chart__song__searchable_title__icontains=query)
-			| Q(chart__song__alternate_title__icontains=query)
-		)
-		limit = 50
+		terms = query.casefold().split()
+		candidates = []
+		for row in base_qs.iterator(chunk_size=1000):
+			haystack = "\n".join(row[6:10]).casefold()
+			if all(term in haystack for term in terms):
+				candidates.append(row)
+				if len(candidates) >= 50:
+					break
 	else:
 		limit = 100 if filter_mode == "all" else 25
+		candidates = list(base_qs[:limit])
 
-	candidates = list(qs.order_by("-timestamp", "-id")[:limit])
-	chart_ids = [s.chart_id for s in candidates]
+	chart_ids = [row[0] for row in candidates]
 	prior_by_chart = {}
 	if chart_ids:
 		for prior in (
@@ -624,15 +637,26 @@ def _query_oops_candidates(user, query, filter_mode):
 
 	return [
 		{
-			"chart_id": s.chart_id,
-			"song_title": _chart_song_title(s.chart.song, user.romanized_titles),
-			"difficulty": s.chart.difficulty.name,
-			"rating": s.chart.rerate if s.chart.rerate is not None else s.chart.rating,
-			"score": s.score,
-			"timestamp": s.timestamp,
-			"prior_score": prior_by_chart.get(s.chart_id),
+			"chart_id": chart_id,
+			"song_title": romanized_title if (user.romanized_titles and romanized_title) else title,
+			"difficulty": difficulty_name,
+			"rating": rerate if rerate is not None else rating,
+			"score": score,
+			"timestamp": timestamp,
+			"prior_score": prior_by_chart.get(chart_id),
 		}
-		for s in candidates
+		for (
+			chart_id,
+			score,
+			timestamp,
+			rating,
+			rerate,
+			difficulty_name,
+			title,
+			romanized_title,
+			_searchable_title,
+			_alternate_title,
+		) in candidates
 	]
 
 

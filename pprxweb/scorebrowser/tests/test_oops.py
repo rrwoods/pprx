@@ -269,3 +269,30 @@ class OopsPageAndSearchTests(PPRXTestCase):
         self.assertEqual(len(payload["scores"]), 1)
         self.assertEqual(payload["scores"][0]["chart_id"], max_chart.id)
         self.assertEqual(payload["scores"][0]["score"], 999590)
+
+    def test_oops_search_matches_alternative_title_fields(self):
+        user = self._create_logged_in_user()
+        romanized_song = create_song(
+            title="スカーレット警察のゲットーパトロール24時",
+            romanized_title="Scarlet Police on Ghetto Patrol in 24 Hours",
+        )
+        searchable_song = create_song(title="IX", searchable_title="9")
+        alternate_song = create_song(title="黒髪乱れし修羅となりて", alternate_title="Ebony And Ivory")
+
+        c1 = create_chart(song=romanized_song, rating=15)
+        c2 = create_chart(song=searchable_song, rating=18)
+        c3 = create_chart(song=alternate_song, rating=16)
+
+        create_user_score(user=user, chart=c1, score=990000, clear_type=4, timestamp=1000, current=True)
+        create_user_score(user=user, chart=c2, score=980000, clear_type=4, timestamp=2000, current=True)
+        create_user_score(user=user, chart=c3, score=970000, clear_type=4, timestamp=3000, current=True)
+
+        r1 = self.client.get(reverse("oops_search"), {"q": "scarlet"}).json()
+        r1_multi = self.client.get(reverse("oops_search"), {"q": "scarlet 24"}).json()
+        r2 = self.client.get(reverse("oops_search"), {"q": "9"}).json()
+        r3 = self.client.get(reverse("oops_search"), {"q": "ebony"}).json()
+
+        self.assertEqual([s["chart_id"] for s in r1["scores"]], [c1.id])
+        self.assertEqual([s["chart_id"] for s in r1_multi["scores"]], [c1.id])
+        self.assertEqual([s["chart_id"] for s in r2["scores"]], [c2.id])
+        self.assertEqual([s["chart_id"] for s in r3["scores"]], [c3.id])
