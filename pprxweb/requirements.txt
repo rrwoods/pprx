@@ -4,7 +4,7 @@
 #
 #    pip-compile
 #
-asgiref==3.8.1
+asgiref==3.13.0
     # via django
 certifi==2024.7.4
     # via requests
@@ -12,7 +12,7 @@ charset-normalizer==3.4.4
     # via requests
 cir-model==0.2.0
     # via -r requirements.in
-django==4.2.26
+django==6.1.4
     # via -r requirements.in
 django-environ==0.9.0
     # via -r requirements.in
@@ -52,8 +52,6 @@ threadpoolctl==3.5.0
     # via scikit-learn
 typing-extensions==4.4.0
     # via -r requirements.in
-tzdata==2025.2
-    # via django
 urllib3==2.5.0
     # via
     #   -r requirements.in
