@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
 
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@v6.1.0
@@ -31,11 +31,7 @@ jobs:
           python scripts/check_js_versions.py --base HEAD~1
         fi
     - name: Install Dependencies
-      env:
-        DEBIAN_FRONTEND: noninteractive
       run: |
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends pkg-config default-libmysqlclient-dev build-essential
         python -m pip install --upgrade pip
         pip install -r pprxweb/requirements.txt
     - name: Check for missing migrations
