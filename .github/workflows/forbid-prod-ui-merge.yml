@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   forbid-ui-merge:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Reject GitHub UI merge into prod
         run: |

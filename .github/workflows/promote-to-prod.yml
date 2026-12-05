@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   promote:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Create GitHub App token
         id: app-token
