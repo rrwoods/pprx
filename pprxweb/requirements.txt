@@ -16,7 +16,7 @@ django==4.2.26
     # via -r requirements.in
 django-environ==0.9.0
     # via -r requirements.in
-gunicorn==23.0.0
+gunicorn==27.0.1
     # via -r requirements.in
 idna==2.10
     # via requests
@@ -30,8 +30,6 @@ numpy==1.26.3
     #   cir-model
     #   scikit-learn
     #   scipy
-packaging==25.0
-    # via gunicorn
 pytz==2022.7.1
     # via -r requirements.in
 requests==2.32.4
@@ -52,8 +50,6 @@ threadpoolctl==3.5.0
     # via scikit-learn
 typing-extensions==4.4.0
     # via -r requirements.in
-tzdata==2025.2
-    # via django
 urllib3==2.5.0
     # via
     #   -r requirements.in
