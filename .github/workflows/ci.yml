@@ -23,31 +23,33 @@ jobs:
       with:
         python-version: '3.10'
         cache: pip
-    - name: Check versioned JS filenames and template references
-      run: |
-        if [ "${{ github.event_name }}" = "pull_request" ]; then
-          python scripts/check_js_versions.py --base "origin/${{ github.base_ref }}"
-        else
-          python scripts/check_js_versions.py --base HEAD~1
-        fi
-    - name: Install Dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r pprxweb/requirements.txt
-    - name: Check for missing migrations
-      working-directory: pprxweb
-      # makemigrations is not a test run, so settings still require these env vars.
-      env:
-        DJANGO_SECRET_KEY: ci-placeholder
-        CLIENT_ID: ci-placeholder
-        CLIENT_SECRET: ci-placeholder
-        EMAIL_BACKEND: django.core.mail.backends.dummy.EmailBackend
-      run: python manage.py makemigrations --check --dry-run
-    - name: Run tests
-      working-directory: pprxweb
-      run: python manage.py test
-    - name: Run tests with unreachable DATABASE_URL
-      working-directory: pprxweb
-      env:
-        DATABASE_URL: mysql://user:pass@203.0.113.1:3306/pprx
-      run: python manage.py test
+    - parallel:
+      - name: Check versioned JS filenames and template references
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python scripts/check_js_versions.py --base "origin/${{ github.base_ref }}"
+          else
+            python scripts/check_js_versions.py --base HEAD~1
+          fi
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r pprxweb/requirements.txt
+    - parallel:
+      - name: Check for missing migrations
+        working-directory: pprxweb
+        # makemigrations is not a test run, so settings still require these env vars.
+        env:
+          DJANGO_SECRET_KEY: ci-placeholder
+          CLIENT_ID: ci-placeholder
+          CLIENT_SECRET: ci-placeholder
+          EMAIL_BACKEND: django.core.mail.backends.dummy.EmailBackend
+        run: python manage.py makemigrations --check --dry-run
+      - name: Run tests
+        working-directory: pprxweb
+        run: python manage.py test
+      - name: Run tests with unreachable DATABASE_URL
+        working-directory: pprxweb
+        env:
+          DATABASE_URL: mysql://user:pass@203.0.113.1:3306/pprx
+        run: python manage.py test
