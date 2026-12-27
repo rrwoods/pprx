@@ -18,6 +18,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.csrf import csrf_exempt
 from numpy import interp
+from pprxweb.settings import get_current_version_id
 from .forms import SetPasswordForm, UpdateEmailForm, UserRegistrationForm
 from .models import *
 from .synchronization import (
@@ -930,57 +931,62 @@ def admin(request):
 		'user_ids': user_ids,
 	})
 
-def manage_unlocks(request):
-	user = get_user(request)
-	if not user.django_user.is_staff:
-		return redirect('forbidden')
-
-	groups = UnlockGroup.objects.all()
-	goldenLeague = {
-		'group': groups.get(name="Golden League"),
+UNLOCK_GROUP_ADMIN_CONFIG = {
+	'Golden League': {
 		'newEvents': [],
 		'newTasks': [{'text': 'Manage Golden League', 'endpoint': 'manage_golden_league'}],
 		'deleteTasks': False,
-	}
-	grandPrix = {
-		'group': groups.get(name="Grand Prix advance play"),
+	},
+	'Grand Prix advance play': {
 		'newEvents': [],
 		'newTasks': [{'text': 'add GP pack', 'endpoint': 'add_gp_pack'}],
 		'deleteTasks': True,
-	}
-	extraSavior = {
-		'group': groups.get(name="Extra Savior"),
+	},
+	'Extra Savior': {
 		'newEvents': [{'text': 'add Extra Savior folder', 'endpoint': 'add_extra_savior'}],
 		'newTasks': [],
 		'deleteTasks': False,
-	}
-	timeLimited = {
-		'group': groups.get(name="Time-limited events"),
+	},
+	'Time-limited events': {
 		'newEvents': [
 			{'text': 'add event', 'endpoint': 'add_event'},
 			{'text': 'add GALAXY BRAVE', 'endpoint': 'add_galaxy_brave'},
 		],
 		'newTasks': [{'text': 'add task', 'endpoint': 'add_task'}],
 		'deleteTasks': False,
-	}
+	},
+}
+DEFAULT_UNLOCK_GROUP_ADMIN_CONFIG = {
+	'newEvents': [],
+	'newTasks': [],
+	'deleteTasks': False,
+}
 
-	events = UnlockEvent.objects.filter(version_id=20)
+
+def manage_unlocks(request):
+	user = get_user(request)
+	if not user.django_user.is_staff:
+		return redirect('forbidden')
+
+	groups = UnlockGroup.objects.order_by('ordering')
+	events = UnlockEvent.objects.filter(version_id=get_current_version_id())
 	chartUnlocks = ChartUnlock.objects.all().select_related(
 		'chart__song',
 		'chart__difficulty',
 	)
 
 	unlockData = []
-	for group in [goldenLeague, grandPrix, extraSavior, timeLimited]:
+	for group in groups:
+		config = UNLOCK_GROUP_ADMIN_CONFIG.get(group.name, DEFAULT_UNLOCK_GROUP_ADMIN_CONFIG)
 		groupData = {
-			'newEvents': group['newEvents'],
-			'newTasks': group['newTasks'],
-			'deleteTasks': group['deleteTasks'],
-			'id': group['group'].id,
-			'name': group['group'].name,
+			'newEvents': config['newEvents'],
+			'newTasks': config['newTasks'],
+			'deleteTasks': config['deleteTasks'],
+			'id': group.id,
+			'name': group.name,
 			'events': [],
 		}
-		for event in events.filter(group=group['group']).order_by('ordering'):
+		for event in events.filter(group=group).order_by('ordering'):
 			eventData = {
 				'id': event.id,
 				'name': event.name,
@@ -991,7 +997,7 @@ def manage_unlocks(request):
 					'id': task.id,
 					'name': task.name,
 				}
-				if group['deleteTasks']:
+				if config['deleteTasks']:
 					taskSongs = {}
 					for chartUnlock in chartUnlocks.filter(task=task):
 						if chartUnlock.chart.song.title not in taskSongs:
@@ -1141,7 +1147,7 @@ def add_extra_savior(request, group_id):
 	if request.method == 'POST':
 		with transaction.atomic():
 			event = UnlockEvent.objects.create(
-				version_id=20,
+				version_id=get_current_version_id(),
 				group_id=group_id,
 				name=request.POST['name'].strip(),
 				ordering=UnlockEvent.objects.aggregate(Max('ordering'))['ordering__max'] + 10,
@@ -1189,7 +1195,7 @@ def add_galaxy_brave(request, group_id):
 	if request.method == 'POST':
 		with transaction.atomic():
 			event = UnlockEvent.objects.create(
-				version_id=20,
+				version_id=get_current_version_id(),
 				group_id=group_id,
 				name='GALAXY BRAVE: {}'.format(request.POST['name'].upper().strip()),
 				progressive=True,
@@ -1219,7 +1225,7 @@ def add_event(request, group_id):
 	if request.method == 'POST':
 		progressive = 'progressive' in request.POST
 		UnlockEvent.objects.create(
-			version_id=20,
+			version_id=get_current_version_id(),
 			group_id=group_id,
 			name=request.POST['name'].strip(),
 			progressive=progressive,

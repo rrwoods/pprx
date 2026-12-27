@@ -12,6 +12,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from pprxweb.settings import get_current_version_id
 from .misc import sort_key
 from .models import (
     Chart,
@@ -267,7 +268,7 @@ def _synchronize_with_claim(user: User, source: UpstreamScoreSource) -> Synchron
             if score.song_id not in all_song_ids:
                 song = Song.objects.create(
                     id=score.song_id,
-                    version_id=20,
+                    version_id=get_current_version_id(),
                     title=score.song_title,
                     sort_key=sort_key(score.song_title),
                 )

@@ -496,6 +496,26 @@ class SynchronizationTests(PPRXTestCase):
         # Version 20 chart does not create A3+ unlock task link
         self.assertFalse(ChartUnlock.objects.filter(chart=chart).exists())
 
+    def test_unknown_song_discovery_uses_latest_version(self):
+        newer_version = Version.objects.create(name="WORLD 2")
+        user = create_user()
+        upstream = UpstreamScore(
+            song_id="newer_version_song",
+            difficulty=3,
+            rating=15,
+            song_title="Newer Version Song",
+            score=950000,
+            lamp=3,
+            timestamp=1700000250,
+        )
+        fake = FakeScoreSource(scores=[upstream])
+
+        result = synchronize(user, fake)
+
+        self.assertEqual(result.outcome, SynchronizationOutcome.SYNCHRONIZED)
+        song = Song.objects.get(id="newer_version_song")
+        self.assertEqual(song.version_id, newer_version.id)
+
     def test_unknown_chart_discovery_on_pre_a3_song_creates_a3_plus_unlock_link(self):
         user = create_user()
         v18 = Version.objects.get(id=18)

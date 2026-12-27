@@ -1,9 +1,18 @@
 from django.test import TestCase
+import pprxweb.settings as app_settings
 from scorebrowser.models import UnlockEvent, UnlockTask, Version
 
 
 class PPRXTestCase(TestCase):
     fixtures = ['basedata.json']
+
+    def setUp(self):
+        super().setUp()
+        app_settings._CURRENT_VERSION_ID = None
+
+    def tearDown(self):
+        app_settings._CURRENT_VERSION_ID = None
+        super().tearDown()
 
     @classmethod
     def setUpTestData(cls):

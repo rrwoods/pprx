@@ -257,3 +257,14 @@ else:
 # https://docs.djangoproject.com/en/3.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+_CURRENT_VERSION_ID = None
+
+
+def get_current_version_id():
+    """Return the latest game Version id, resolving and caching it lazily."""
+    global _CURRENT_VERSION_ID
+    if _CURRENT_VERSION_ID is None:
+        from scorebrowser.models import Version
+        _CURRENT_VERSION_ID = Version.objects.order_by('-id').values_list('id', flat=True).first()
+    return _CURRENT_VERSION_ID
