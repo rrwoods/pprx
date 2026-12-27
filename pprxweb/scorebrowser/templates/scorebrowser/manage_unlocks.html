@@ -4,21 +4,92 @@
 
 {% block title %}PPR X Unlocks management{% endblock %}
 
-{% block scripts %}
-	<script src="{% static 'manage-unlocks-2.2.8.js' %}"></script>
-{% endblock %}
-
-
 {% block content %}
-	<p>
-		Current list of songs with at least one 'very new' chart:<br>
-		<li> {% for song in hiddenSongs %}
-			<ul>{{ song.title }}</ul>
-		{% endfor %}</li>
-	</p>	
+	<h1>Unlocks management</h1>
 
-	<p><a href="{% url 'default_charts' %}">Mark some charts as default</a></p>
+	<form method="POST">
+		{% csrf_token %}
+		<h2>Hidden charts</h2>
+		{% if eligibleCharts %}
+			<table id="add-task">
+			{% for song in eligibleCharts %}
+				<tr>
+					<td class="song-title">{{ song.5 }}</td>
+					{% for i in 5|times %}
+						<td>{% if song|index:i %}
+							<label><input type="checkbox" name="{{ song|index:i }}"> {{ i|difficulty }}</label>
+						{% endif %}</td>
+					{% endfor %}
+				</tr>
+			{% endfor %}
+			</table>
+		{% else %}
+			<p>No hidden charts remaining.</p>
+		{% endif %}
 
-	<div style="display: none" id="unlock-data" data-json="{{ unlockData }}"></div>
-	<table id="unlocks-table"></table>
+		<div class="unlock-actions">
+			<p>
+				<label>Name: <input type="text" name="name" placeholder="Pack / folder / event / task name" size="50"></label>
+				<label><input type="checkbox" name="progressive"> Progressive (Add event)</label>
+			</p>
+			<p>
+				<input type="submit" value="Mark as default charts" formaction="{% url 'default_charts' %}">
+				{% for action in groupActions %}
+					<input type="submit" value="{{ action.text }}" formaction="{{ action.url }}">
+				{% endfor %}
+				{% for action in gpPackActions %}
+					<input type="submit" value="{{ action.text }} ({{ action.event_name }})" formaction="{{ action.url }}">
+				{% endfor %}
+			</p>
+			{% if taskEvents %}
+				<p>
+					<label>Target event:
+						<select name="event_id">
+							{% for event in taskEvents %}
+								<option value="{{ event.id }}">{{ event.name }}</option>
+							{% endfor %}
+						</select>
+					</label>
+					<input type="submit" value="Add task" formaction="{% url 'add_task_post' %}">
+				</p>
+			{% endif %}
+		</div>
+	</form>
+
+	{% if specialLinks %}
+		<div id="special-unlock-links">
+			<h2>Special unlock flows</h2>
+			<ul>
+				{% for link in specialLinks %}
+					<li><a href="{{ link.url }}">{{ link.text }} ({{ link.event_name }})</a></li>
+				{% endfor %}
+			</ul>
+		</div>
+	{% endif %}
+
+	<h2>Current-version events</h2>
+	{% if events %}
+		<table id="unlocks-table">
+			<thead>
+				<tr>
+					<th>Group</th>
+					<th>Event</th>
+					<th>Progressive</th>
+					<th>Tasks</th>
+				</tr>
+			</thead>
+			<tbody>
+				{% for event in events %}
+					<tr>
+						<td>{% if event.group %}{{ event.group.name }}{% else %}—{% endif %}</td>
+						<td>{{ event.name }}</td>
+						<td>{% if event.progressive %}Yes{% else %}No{% endif %}</td>
+						<td>{{ event.task_count }}</td>
+					</tr>
+				{% endfor %}
+			</tbody>
+		</table>
+	{% else %}
+		<p>No unlock events for the current version.</p>
+	{% endif %}
 {% endblock %}

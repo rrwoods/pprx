@@ -7,7 +7,7 @@ from django.contrib.auth.models import User as DjangoUser
 from django.contrib.sites.shortcuts import get_current_site
 from django.core.mail import EmailMessage
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Count, Max
 from django.db.models.functions import Lower
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import redirect, render
@@ -934,33 +934,43 @@ def admin(request):
 UNLOCK_GROUP_ADMIN_CONFIG = {
 	'Golden League': {
 		'newEvents': [],
-		'newTasks': [{'text': 'Manage Golden League', 'endpoint': 'manage_golden_league'}],
-		'deleteTasks': False,
+		'newTasks': [],
+		'specialLinks': [{'text': 'Manage Golden League', 'endpoint': 'manage_golden_league'}],
 	},
 	'Grand Prix advance play': {
 		'newEvents': [],
-		'newTasks': [{'text': 'add GP pack', 'endpoint': 'add_gp_pack'}],
-		'deleteTasks': True,
+		'newTasks': [{'text': 'Add GP pack', 'endpoint': 'add_gp_pack'}],
+		'specialLinks': [],
 	},
 	'Extra Savior': {
-		'newEvents': [{'text': 'add Extra Savior folder', 'endpoint': 'add_extra_savior'}],
+		'newEvents': [{'text': 'Add Extra Savior folder', 'endpoint': 'add_extra_savior'}],
 		'newTasks': [],
-		'deleteTasks': False,
+		'specialLinks': [],
 	},
 	'Time-limited events': {
 		'newEvents': [
-			{'text': 'add event', 'endpoint': 'add_event'},
-			{'text': 'add GALAXY BRAVE', 'endpoint': 'add_galaxy_brave'},
+			{'text': 'Add event', 'endpoint': 'add_event'},
+			{'text': 'Add GALAXY BRAVE', 'endpoint': 'add_galaxy_brave'},
 		],
-		'newTasks': [{'text': 'add task', 'endpoint': 'add_task'}],
-		'deleteTasks': False,
+		'newTasks': [{'text': 'Add task', 'endpoint': 'add_task'}],
+		'specialLinks': [],
 	},
 }
 DEFAULT_UNLOCK_GROUP_ADMIN_CONFIG = {
 	'newEvents': [],
 	'newTasks': [],
-	'deleteTasks': False,
+	'specialLinks': [],
 }
+
+
+def get_hidden_chart_grid():
+	# {title: [chart_id or False for each difficulty, title]}
+	hidden_charts = {}
+	for chart in Chart.objects.filter(hidden=True).select_related('song'):
+		if chart.song.title not in hidden_charts:
+			hidden_charts[chart.song.title] = [False, False, False, False, False, chart.song.title]
+		hidden_charts[chart.song.title][chart.difficulty_id] = chart.id
+	return [v for _, v in sorted(hidden_charts.items(), key=lambda item: item[0].lower())]
 
 
 def manage_unlocks(request):
@@ -969,54 +979,49 @@ def manage_unlocks(request):
 		return redirect('forbidden')
 
 	groups = UnlockGroup.objects.order_by('ordering')
-	events = UnlockEvent.objects.filter(version_id=get_current_version_id())
-	chartUnlocks = ChartUnlock.objects.all().select_related(
-		'chart__song',
-		'chart__difficulty',
+	events = list(
+		UnlockEvent.objects.filter(version_id=get_current_version_id())
+		.select_related('group')
+		.annotate(task_count=Count('unlocktask'))
+		.order_by('group__ordering', 'ordering')
 	)
 
-	unlockData = []
+	group_actions = []
+	gp_pack_actions = []
+	task_events = []
+	special_links = []
 	for group in groups:
 		config = UNLOCK_GROUP_ADMIN_CONFIG.get(group.name, DEFAULT_UNLOCK_GROUP_ADMIN_CONFIG)
-		groupData = {
-			'newEvents': config['newEvents'],
-			'newTasks': config['newTasks'],
-			'deleteTasks': config['deleteTasks'],
-			'id': group.id,
-			'name': group.name,
-			'events': [],
-		}
-		for event in events.filter(group=group).order_by('ordering'):
-			eventData = {
-				'id': event.id,
-				'name': event.name,
-				'tasks': [],
-			}
-			for task in UnlockTask.objects.filter(event=event).order_by('ordering'):
-				taskData = {
-					'id': task.id,
-					'name': task.name,
-				}
-				if config['deleteTasks']:
-					taskSongs = {}
-					for chartUnlock in chartUnlocks.filter(task=task):
-						if chartUnlock.chart.song.title not in taskSongs:
-							taskSongs[chartUnlock.chart.song.title] = []
-						taskSongs[chartUnlock.chart.song.title].append(chartUnlock.chart.difficulty.id)
-					taskSongData = ''
-					for (title, difficulties) in sorted(taskSongs.items()):
-						if len(difficulties) == 1:
-							taskSongData += (title + ' ({})\n'.format(DIFFICULTY_NAMES[difficulties[0]]))
-						else:
-							taskSongData += (title + '\n')
-					taskData['songs'] = taskSongData
-				eventData['tasks'].append(taskData)
-			groupData['events'].append(eventData)
-		unlockData.append(groupData)
-	
+		for spec in config['newEvents']:
+			group_actions.append({
+				'text': spec['text'],
+				'url': reverse(spec['endpoint'], args=[group.id]),
+			})
+		group_events = [e for e in events if e.group_id == group.id]
+		for event in group_events:
+			for spec in config['newTasks']:
+				if spec['endpoint'] == 'add_gp_pack':
+					gp_pack_actions.append({
+						'text': spec['text'],
+						'event_name': event.name,
+						'url': reverse(spec['endpoint'], args=[event.id]),
+					})
+				elif spec['endpoint'] == 'add_task':
+					task_events.append(event)
+			for spec in config['specialLinks']:
+				special_links.append({
+					'text': spec['text'],
+					'event_name': event.name,
+					'url': reverse(spec['endpoint'], args=[event.id]),
+				})
+
 	return render(request, 'scorebrowser/manage_unlocks.html', {
-		'unlockData': json.dumps(unlockData),
-		'hiddenSongs': get_hidden_songs(),
+		'eligibleCharts': get_hidden_chart_grid(),
+		'groupActions': group_actions,
+		'gpPackActions': gp_pack_actions,
+		'taskEvents': task_events,
+		'specialLinks': special_links,
+		'events': events,
 	})
 
 
@@ -1094,26 +1099,33 @@ def delete_task(request, task_id):
 
 
 def unlock_chart_collection(request, pageTitle, namePlaceholder):
-	# {title: [bool for each difficulty]}
-	hiddenCharts = {}
-	for chart in Chart.objects.filter(hidden=True).select_related('song'):
-		if chart.song.title not in hiddenCharts:
-			hiddenCharts[chart.song.title] = [False, False, False, False, False, chart.song.title]
-		hiddenCharts[chart.song.title][chart.difficulty_id] = chart.id
-
 	return render(request, 'scorebrowser/unlock_chart_collection.html', {
 		'pageTitle': pageTitle,
 		'namePlaceholder': namePlaceholder,
-		'eligibleCharts': [v for k, v in sorted(hiddenCharts.items(), key=lambda item: item[0].lower())]
+		'eligibleCharts': get_hidden_chart_grid(),
 	})
+
+
+def _next_ordering(model_cls):
+	return (model_cls.objects.aggregate(Max('ordering'))['ordering__max'] or 0) + 10
+
+
+def _create_unlock_event(group_id, name, progressive=False):
+	return UnlockEvent.objects.create(
+		version_id=get_current_version_id(),
+		group_id=group_id,
+		name=name,
+		progressive=progressive,
+		ordering=_next_ordering(UnlockEvent),
+	)
 
 
 def create_task(request, event_id):
 	with transaction.atomic():
 		task = UnlockTask.objects.create(
 			event_id=event_id,
-			name=request.POST['name'].strip(),
-			ordering=UnlockTask.objects.aggregate(Max('ordering'))['ordering__max'] + 10,
+			name=request.POST.get('name', '').strip(),
+			ordering=_next_ordering(UnlockTask),
 		)
 		for key in request.POST:
 			if not key.isdigit():
@@ -1146,12 +1158,7 @@ def add_extra_savior(request, group_id):
 
 	if request.method == 'POST':
 		with transaction.atomic():
-			event = UnlockEvent.objects.create(
-				version_id=get_current_version_id(),
-				group_id=group_id,
-				name=request.POST['name'].strip(),
-				ordering=UnlockEvent.objects.aggregate(Max('ordering'))['ordering__max'] + 10,
-			)
+			event = _create_unlock_event(group_id, request.POST.get('name', '').strip())
 			
 			allCharts = Chart.objects.all().select_related('song', 'difficulty')
 			selectedCharts = {}
@@ -1194,15 +1201,18 @@ def add_galaxy_brave(request, group_id):
 
 	if request.method == 'POST':
 		with transaction.atomic():
-			event = UnlockEvent.objects.create(
-				version_id=get_current_version_id(),
-				group_id=group_id,
-				name='GALAXY BRAVE: {}'.format(request.POST['name'].upper().strip()),
+			event = _create_unlock_event(
+				group_id,
+				'GALAXY BRAVE: {}'.format(request.POST.get('name', '').upper().strip()),
 				progressive=True,
-				ordering=UnlockEvent.objects.aggregate(Max('ordering'))['ordering__max'] + 10,
 			)
+			if 'song' in request.POST:
+				charts = Chart.objects.filter(song_id=request.POST['song']).select_related('song', 'difficulty').order_by('difficulty_id')
+			else:
+				chart_ids = [int(k) for k in request.POST if k.isdigit()]
+				charts = Chart.objects.filter(id__in=chart_ids).select_related('song', 'difficulty').order_by('song__title', 'difficulty_id')
 			ordering = 0
-			for chart in Chart.objects.filter(song_id=request.POST['song']).select_related('difficulty').order_by('difficulty_id'):
+			for chart in charts:
 				task = UnlockTask.objects.create(
 					event=event,
 					name='{} ({})'.format(chart.song.title, chart.difficulty.name),
@@ -1223,26 +1233,27 @@ def add_event(request, group_id):
 		return redirect('forbidden')
 
 	if request.method == 'POST':
-		progressive = 'progressive' in request.POST
-		UnlockEvent.objects.create(
-			version_id=get_current_version_id(),
-			group_id=group_id,
-			name=request.POST['name'].strip(),
-			progressive=progressive,
-			ordering=UnlockEvent.objects.aggregate(Max('ordering'))['ordering__max'] + 10,
+		_create_unlock_event(
+			group_id,
+			request.POST.get('name', '').strip(),
+			progressive='progressive' in request.POST,
 		)
 		return redirect('manage_unlocks')
 
 	return render(request, 'scorebrowser/add_event.html')
 
 
-def add_task(request, event_id):
+def add_task(request, event_id=None):
 	user = get_user(request)
 	if not user.django_user.is_staff:
 		return redirect('forbidden')
 
 	if request.method == 'POST':
-		return create_task(request, event_id)
+		target_event_id = event_id or request.POST.get('event_id')
+		return create_task(request, target_event_id)
+
+	if event_id is None:
+		return redirect('manage_unlocks')
 
 	event = UnlockEvent.objects.get(id=event_id)
 	return unlock_chart_collection(request, 'New {} task'.format(event.name), 'task name')

@@ -31,6 +31,7 @@ urlpatterns = [
 	path('add_extra_savior/<group_id>', views.add_extra_savior, name='add_extra_savior'),
 	path('add_galaxy_brave/<group_id>', views.add_galaxy_brave, name='add_galaxy_brave'),
 	path('add_event/<group_id>', views.add_event, name='add_event'),
+	path('add_task', views.add_task, name='add_task_post'),
 	path('add_task/<event_id>', views.add_task, name='add_task'),
 	path('default_charts', views.default_charts, name='default_charts'),
 
