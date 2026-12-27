@@ -292,7 +292,7 @@ def logout_user(request):
 	return redirect('login')
 
 def get_user(request):
-	if not request.user:
+	if not request.user or not request.user.is_authenticated:
 		return None
 	users = User.objects.filter(django_user=request.user)
 	if not users:
@@ -920,8 +920,7 @@ def forbidden(request):
 
 
 def admin(request):
-	user = get_user(request)
-	if not user.django_user.is_staff:
+	if not _is_staff(request):
 		return redirect('forbidden')
 
 	visible_users = User.objects.exclude(visibility_id=0)
@@ -974,8 +973,7 @@ def get_hidden_chart_grid():
 
 
 def manage_unlocks(request):
-	user = get_user(request)
-	if not user.django_user.is_staff:
+	if not _is_staff(request):
 		return redirect('forbidden')
 
 	groups = UnlockGroup.objects.order_by('ordering')
@@ -1032,8 +1030,7 @@ def get_hidden_songs():
 
 
 def manage_golden_league(request, event_id):
-	user = get_user(request)
-	if not user.django_user.is_staff:
+	if not _is_staff(request):
 		return redirect('forbidden')
 
 	assembledTasks = []
@@ -1055,8 +1052,7 @@ def manage_golden_league(request, event_id):
 
 
 def move_golden_league_song(request):
-	user = get_user(request)
-	if not user.django_user.is_staff:
+	if not _is_staff(request):
 		return redirect('forbidden')
 
 	eventId = None
@@ -1075,8 +1071,7 @@ def move_golden_league_song(request):
 
 
 def new_golden_league_song(request):
-	user = get_user(request)
-	if not user.django_user.is_staff:
+	if not _is_staff(request):
 		return redirect('forbidden')
 
 	with transaction.atomic():
@@ -1241,8 +1236,7 @@ def create_task(request, event_id):
 
 
 def add_gp_pack(request, event_id):
-	user = get_user(request)
-	if not user.django_user.is_staff:
+	if not _is_staff(request):
 		return redirect('forbidden')
 
 	if request.method == 'POST':
@@ -1252,8 +1246,7 @@ def add_gp_pack(request, event_id):
 
 
 def add_extra_savior(request, group_id):
-	user = get_user(request)
-	if not user.django_user.is_staff:
+	if not _is_staff(request):
 		return redirect('forbidden')
 
 	if request.method == 'POST':
@@ -1295,8 +1288,7 @@ def add_extra_savior(request, group_id):
 
 
 def add_galaxy_brave(request, group_id):
-	user = get_user(request)
-	if not user.django_user.is_staff:
+	if not _is_staff(request):
 		return redirect('forbidden')
 
 	if request.method == 'POST':
@@ -1328,8 +1320,7 @@ def add_galaxy_brave(request, group_id):
 
 
 def add_event(request, group_id):
-	user = get_user(request)
-	if not user.django_user.is_staff:
+	if not _is_staff(request):
 		return redirect('forbidden')
 
 	if request.method == 'POST':
@@ -1344,8 +1335,7 @@ def add_event(request, group_id):
 
 
 def add_task(request, event_id=None):
-	user = get_user(request)
-	if not user.django_user.is_staff:
+	if not _is_staff(request):
 		return redirect('forbidden')
 
 	if request.method == 'POST':
@@ -1360,8 +1350,7 @@ def add_task(request, event_id=None):
 
 
 def default_charts(request):
-	user = get_user(request)
-	if not user.django_user.is_staff:
+	if not _is_staff(request):
 		return redirect('forbidden')
 
 	if request.method == 'POST':

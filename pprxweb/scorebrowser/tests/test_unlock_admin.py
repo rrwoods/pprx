@@ -420,3 +420,9 @@ class UnlockAdminTests(PPRXTestCase):
         self.assertEqual(self.client.post(reverse("delete_task", args=[task.id])).status_code, 403)
         self.assertTrue(UnlockEvent.objects.filter(id=event.id).exists())
         self.assertTrue(UnlockTask.objects.filter(id=task.id).exists())
+
+    def test_admin_and_manage_unlocks_reject_anonymous_without_500(self):
+        self.client.logout()
+        for url_name in ("admin", "manage_unlocks"):
+            response = self.client.get(reverse(url_name))
+            self.assertRedirects(response, reverse("forbidden"), target_status_code=403)
