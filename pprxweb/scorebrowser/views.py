@@ -972,6 +972,53 @@ def get_hidden_chart_grid():
 	return [v for _, v in sorted(hidden_charts.items(), key=lambda item: item[0].lower())]
 
 
+VISIBLE_CHART_SEARCH_LIMIT = 25
+
+
+def search_visible_charts(request):
+	"""Return non-hidden charts grouped by song for staff song-title search."""
+	if not _is_staff(request):
+		return HttpResponseForbidden('Forbidden')
+
+	query = request.GET.get('q', '').strip()
+	if not query:
+		return JsonResponse({'songs': [], 'truncated': False})
+
+	terms = query.casefold().split()
+	songs_by_id = {}
+	rejected_song_ids = set()
+	rows = Chart.objects.filter(hidden=False).values_list(
+		'id',
+		'difficulty_id',
+		'song_id',
+		'song__title',
+		'song__romanized_title',
+		'song__searchable_title',
+		'song__alternate_title',
+	)
+	for chart_id, difficulty_id, song_id, title, romanized_title, searchable_title, alternate_title in rows:
+		if song_id in rejected_song_ids:
+			continue
+		entry = songs_by_id.get(song_id)
+		if entry is None:
+			haystack = '\n'.join((title, romanized_title, searchable_title, alternate_title)).casefold()
+			if not all(term in haystack for term in terms):
+				rejected_song_ids.add(song_id)
+				continue
+			entry = {
+				'song_id': song_id,
+				'title': title,
+				'charts': [None, None, None, None, None],
+			}
+			songs_by_id[song_id] = entry
+		if 0 <= difficulty_id < 5:
+			entry['charts'][difficulty_id] = chart_id
+
+	matched = sorted(songs_by_id.values(), key=lambda item: item['title'].lower())
+	truncated = len(matched) > VISIBLE_CHART_SEARCH_LIMIT
+	return JsonResponse({'songs': matched[:VISIBLE_CHART_SEARCH_LIMIT], 'truncated': truncated})
+
+
 def manage_unlocks(request):
 	if not _is_staff(request):
 		return redirect('forbidden')

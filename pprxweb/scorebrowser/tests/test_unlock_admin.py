@@ -426,3 +426,160 @@ class UnlockAdminTests(PPRXTestCase):
         for url_name in ("admin", "manage_unlocks"):
             response = self.client.get(reverse(url_name))
             self.assertRedirects(response, reverse("forbidden"), target_status_code=403)
+
+    def test_search_visible_charts_requires_staff_and_handles_empty_query(self):
+        version = Version.objects.get(id=20)
+        song = create_song(id="vis_auth", version=version, title="Visible Song")
+        create_chart(song=song, difficulty_id=3, rating=14, hidden=False)
+
+        response = self.client.get(reverse("search_visible_charts"), {"q": "   "})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"songs": [], "truncated": False})
+
+        non_staff = DjangoUser.objects.create_user(username="nonstaff_search", email="nss@example.com", is_staff=False)
+        self.client.force_login(non_staff)
+        self.assertEqual(
+            self.client.get(reverse("search_visible_charts"), {"q": "Visible"}).status_code,
+            403,
+        )
+
+        self.client.logout()
+        self.assertEqual(
+            self.client.get(reverse("search_visible_charts"), {"q": "Visible"}).status_code,
+            403,
+        )
+
+    def test_search_visible_charts_returns_only_non_hidden_charts_grouped_and_sorted(self):
+        version = Version.objects.get(id=20)
+        song_z = create_song(id="s_z", version=version, title="Zeta Track")
+        song_a = create_song(id="s_a", version=version, title="alpha Track")
+        song_hidden = create_song(id="s_h", version=version, title="Hidden Track")
+
+        z_esp = create_chart(song=song_z, difficulty_id=3, rating=15, hidden=False)
+        a_bsp = create_chart(song=song_a, difficulty_id=1, rating=7, hidden=False)
+        a_csp_hidden = create_chart(song=song_a, difficulty_id=4, rating=18, hidden=True)
+        create_chart(song=song_hidden, difficulty_id=3, rating=14, hidden=True)
+
+        response = self.client.get(reverse("search_visible_charts"), {"q": "track"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "songs": [
+                    {
+                        "song_id": song_a.id,
+                        "title": "alpha Track",
+                        "charts": [None, a_bsp.id, None, None, None],
+                    },
+                    {
+                        "song_id": song_z.id,
+                        "title": "Zeta Track",
+                        "charts": [None, None, None, z_esp.id, None],
+                    },
+                ],
+                "truncated": False,
+            },
+        )
+        self.assertNotIn(a_csp_hidden.id, response.json()["songs"][0]["charts"])
+
+    def test_search_visible_charts_matches_alternate_title_fields_multi_term(self):
+        version = Version.objects.get(id=20)
+        song = create_song(
+            id="alt_song",
+            version=version,
+            title="紅焔",
+            romanized_title="Kouen",
+            searchable_title="scarlet flame",
+            alternate_title="crimson blaze 24",
+        )
+        chart = create_chart(song=song, difficulty_id=3, rating=16, hidden=False)
+
+        for query in ("kouen", "SCARLET 24", "crimson flame"):
+            response = self.client.get(reverse("search_visible_charts"), {"q": query})
+            self.assertEqual(response.status_code, 200)
+            songs = response.json()["songs"]
+            self.assertEqual([s["song_id"] for s in songs], [song.id], msg=f"query={query!r}")
+            self.assertEqual(songs[0]["charts"][3], chart.id)
+
+    def test_search_visible_charts_caps_results_and_marks_truncated(self):
+        version = Version.objects.get(id=20)
+        for i in range(30):
+            song = create_song(id=f"cap_{i:02d}", version=version, title=f"Common Song {i:02d}")
+            create_chart(song=song, difficulty_id=3, rating=12, hidden=False)
+
+        response = self.client.get(reverse("search_visible_charts"), {"q": "common song"})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(len(data["songs"]), 25)
+        self.assertTrue(data["truncated"])
+        self.assertEqual(data["songs"][0]["title"], "Common Song 00")
+        self.assertEqual(data["songs"][-1]["title"], "Common Song 24")
+
+    def test_manage_unlocks_renders_visible_chart_search_even_without_hidden_charts(self):
+        version = Version.objects.get(id=20)
+        visible_song = create_song(id="only_vis", version=version, title="Only Visible Song")
+        visible_chart = create_chart(song=visible_song, difficulty_id=3, rating=13, hidden=False)
+
+        response = self.client.get(reverse("manage_unlocks"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="add-task"')
+        self.assertContains(response, 'id="visible-chart-search"')
+        self.assertContains(response, f'data-search-url="{reverse("search_visible_charts")}"')
+        self.assertNotContains(response, "Only Visible Song")
+        self.assertNotContains(response, f'name="{visible_chart.id}"')
+
+    def test_unlock_actions_attach_non_hidden_charts(self):
+        version = Version.objects.get(id=20)
+        gp_group = create_unlock_group(name="Grand Prix advance play", ordering=10)
+        es_group = create_unlock_group(name="Extra Savior", ordering=20)
+        tl_group = create_unlock_group(name="Time-limited events", ordering=30)
+        gp_event = UnlockEvent.objects.create(version=version, group=gp_group, name="GP Packs", ordering=10)
+        tl_event = UnlockEvent.objects.create(version=version, group=tl_group, name="Limited Event", ordering=20)
+
+        song = create_song(id="vis_attach", version=version, title="Already Visible Song")
+        chart = create_chart(song=song, difficulty_id=3, rating=15, hidden=False)
+
+        r_task = self.client.post(
+            reverse("add_task_post"),
+            {"event_id": str(tl_event.id), "name": "Visible Task", str(chart.id): "on"},
+        )
+        self.assertRedirects(r_task, reverse("manage_unlocks"))
+        self.assertTrue(
+            ChartUnlock.objects.filter(task__event=tl_event, task__name="Visible Task", chart=chart).exists()
+        )
+
+        r_gp = self.client.post(
+            reverse("add_gp_pack", args=[gp_event.id]),
+            {"name": "Visible GP Pack", str(chart.id): "on"},
+        )
+        self.assertRedirects(r_gp, reverse("manage_unlocks"))
+        self.assertTrue(
+            ChartUnlock.objects.filter(task__event=gp_event, task__name="Visible GP Pack", chart=chart).exists()
+        )
+
+        r_es = self.client.post(
+            reverse("add_extra_savior", args=[es_group.id]),
+            {"name": "Visible ES Folder", str(chart.id): "on"},
+        )
+        self.assertRedirects(r_es, reverse("manage_unlocks"))
+        self.assertTrue(
+            ChartUnlock.objects.filter(
+                task__event__name="Visible ES Folder", chart=chart, extra=True
+            ).exists()
+        )
+
+        r_gb = self.client.post(
+            reverse("add_galaxy_brave", args=[tl_group.id]),
+            {"name": "Visible Boss", str(chart.id): "on"},
+        )
+        self.assertRedirects(r_gb, reverse("manage_unlocks"))
+        self.assertTrue(
+            ChartUnlock.objects.filter(
+                task__event__name="GALAXY BRAVE: VISIBLE BOSS", chart=chart
+            ).exists()
+        )
+
+        chart.refresh_from_db()
+        self.assertFalse(chart.hidden)

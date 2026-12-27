@@ -23,6 +23,7 @@ urlpatterns = [
 	path('forbidden', views.forbidden, name='forbidden'),
 	path('admin', views.admin, name='admin'),
 	path('manage_unlocks', views.manage_unlocks, name='manage_unlocks'),
+	path('search_visible_charts', views.search_visible_charts, name='search_visible_charts'),
 	path('manage_unlock_event/<int:event_id>', views.manage_unlock_event, name='manage_unlock_event'),
 	path('rename_unlock_event/<int:event_id>', views.rename_unlock_event, name='rename_unlock_event'),
 	path('delete_unlock_event/<int:event_id>', views.delete_unlock_event, name='delete_unlock_event'),

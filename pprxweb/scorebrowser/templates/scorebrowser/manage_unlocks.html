@@ -5,7 +5,7 @@
 {% block title %}PPR X Unlocks management{% endblock %}
 
 {% block scripts %}
-	<script src="{% static 'manage-unlocks-2.3.0.js' %}"></script>
+	<script src="{% static 'manage-unlocks-2.4.0.js' %}"></script>
 {% endblock %}
 
 {% block content %}
@@ -14,8 +14,11 @@
 	<form method="POST">
 		{% csrf_token %}
 		<h2>Hidden charts</h2>
-		{% if eligibleCharts %}
-			<table id="add-task">
+		{% if not eligibleCharts %}
+			<p>No hidden charts remaining.</p>
+		{% endif %}
+		<table id="add-task">
+			<tbody>
 			{% for song in eligibleCharts %}
 				<tr>
 					<td class="song-title">{{ song.5 }}</td>
@@ -26,10 +29,18 @@
 					{% endfor %}
 				</tr>
 			{% endfor %}
-			</table>
-		{% else %}
-			<p>No hidden charts remaining.</p>
-		{% endif %}
+			</tbody>
+		</table>
+
+		<div id="visible-chart-search-section">
+			<p>
+				<label>Add non-hidden song charts:
+					<input type="search" id="visible-chart-search" placeholder="Search song title..." size="40" autocomplete="off" data-search-url="{% url 'search_visible_charts' %}">
+				</label>
+				<span id="visible-chart-search-status"></span>
+			</p>
+			<div id="visible-chart-search-results"></div>
+		</div>
 
 		<div class="unlock-actions">
 			<p>
