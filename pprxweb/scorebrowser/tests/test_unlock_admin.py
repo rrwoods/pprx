@@ -204,3 +204,219 @@ class UnlockAdminTests(PPRXTestCase):
         self.assertTrue(ChartUnlock.objects.filter(task=task, chart=chart).exists())
         chart.refresh_from_db()
         self.assertFalse(Chart.objects.get(id=chart.id).hidden)
+
+    def test_manage_unlocks_renders_event_controls_and_task_link(self):
+        version = Version.objects.get(id=20)
+        group = create_unlock_group(name="Time-limited events", ordering=10)
+        event = UnlockEvent.objects.create(version=version, group=group, name="Spring Event", ordering=10)
+
+        response = self.client.get(reverse("manage_unlocks"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, reverse("manage_unlock_event", args=[event.id]))
+        self.assertContains(response, reverse("rename_unlock_event", args=[event.id]))
+        self.assertContains(response, reverse("delete_unlock_event", args=[event.id]))
+
+    def test_manage_unlock_event_displays_tasks_and_chart_context(self):
+        version = Version.objects.get(id=20)
+        group = create_unlock_group(name="Time-limited events", ordering=10)
+        event = UnlockEvent.objects.create(version=version, group=group, name="Summer Event", ordering=10)
+        task1 = UnlockTask.objects.create(event=event, name="First Task", ordering=10)
+        task2 = UnlockTask.objects.create(event=event, name="Second Task", ordering=20)
+        song = create_song(id="ev_song", version=version, title="Event Song")
+        chart = create_chart(song=song, difficulty_id=3, rating=15, hidden=False)
+        ChartUnlock.objects.create(task=task1, chart=chart)
+
+        response = self.client.get(reverse("manage_unlock_event", args=[event.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Summer Event")
+        self.assertContains(response, "First Task")
+        self.assertContains(response, "Second Task")
+        self.assertContains(response, "Event Song")
+        self.assertContains(response, reverse("rename_unlock_task", args=[task1.id]))
+        self.assertContains(response, reverse("delete_task", args=[task2.id]))
+
+    def test_manage_unlock_event_rejects_non_staff_and_anonymous(self):
+        version = Version.objects.get(id=20)
+        event = UnlockEvent.objects.create(version=version, name="Protected Event", ordering=10)
+
+        non_staff = DjangoUser.objects.create_user(username="regular", email="reg@example.com", is_staff=False)
+        self.client.force_login(non_staff)
+        response = self.client.get(reverse("manage_unlock_event", args=[event.id]))
+        self.assertRedirects(response, reverse("forbidden"), target_status_code=403)
+
+        self.client.logout()
+        response = self.client.get(reverse("manage_unlock_event", args=[event.id]))
+        self.assertRedirects(response, reverse("forbidden"), target_status_code=403)
+
+    def test_rename_unlock_event_strips_whitespace_and_persists(self):
+        version = Version.objects.get(id=20)
+        event = UnlockEvent.objects.create(version=version, name="Old Event Name", ordering=10)
+
+        response = self.client.post(
+            reverse("rename_unlock_event", args=[event.id]),
+            {"name": "  New Event Name  "},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["name"], "New Event Name")
+        event.refresh_from_db()
+        self.assertEqual(event.name, "New Event Name")
+
+    def test_rename_unlock_event_rejects_blank_name(self):
+        version = Version.objects.get(id=20)
+        event = UnlockEvent.objects.create(version=version, name="Keep Me", ordering=10)
+
+        response = self.client.post(
+            reverse("rename_unlock_event", args=[event.id]),
+            {"name": "   \t  "},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        event.refresh_from_db()
+        self.assertEqual(event.name, "Keep Me")
+
+    def test_rename_unlock_task_strips_whitespace_and_rejects_blank(self):
+        version = Version.objects.get(id=20)
+        event = UnlockEvent.objects.create(version=version, name="Event", ordering=10)
+        task = UnlockTask.objects.create(event=event, name="Old Task Name", ordering=10)
+
+        ok_response = self.client.post(
+            reverse("rename_unlock_task", args=[task.id]),
+            {"name": "  Updated Task  "},
+        )
+        self.assertEqual(ok_response.status_code, 200)
+        self.assertEqual(ok_response.json()["name"], "Updated Task")
+        task.refresh_from_db()
+        self.assertEqual(task.name, "Updated Task")
+
+        bad_response = self.client.post(
+            reverse("rename_unlock_task", args=[task.id]),
+            {"name": ""},
+        )
+        self.assertEqual(bad_response.status_code, 400)
+        task.refresh_from_db()
+        self.assertEqual(task.name, "Updated Task")
+
+    def test_rename_endpoints_require_post_and_staff(self):
+        version = Version.objects.get(id=20)
+        event = UnlockEvent.objects.create(version=version, name="Event", ordering=10)
+        task = UnlockTask.objects.create(event=event, name="Task", ordering=10)
+
+        self.assertEqual(self.client.get(reverse("rename_unlock_event", args=[event.id])).status_code, 405)
+        self.assertEqual(self.client.get(reverse("rename_unlock_task", args=[task.id])).status_code, 405)
+
+        non_staff = DjangoUser.objects.create_user(username="nonstaff2", email="ns2@example.com", is_staff=False)
+        self.client.force_login(non_staff)
+        self.assertEqual(
+            self.client.post(reverse("rename_unlock_event", args=[event.id]), {"name": "Hacked"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(reverse("rename_unlock_task", args=[task.id]), {"name": "Hacked"}).status_code,
+            403,
+        )
+
+        self.client.logout()
+        self.assertEqual(
+            self.client.post(reverse("rename_unlock_event", args=[event.id]), {"name": "Hacked"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(reverse("rename_unlock_task", args=[task.id]), {"name": "Hacked"}).status_code,
+            403,
+        )
+        event.refresh_from_db()
+        task.refresh_from_db()
+        self.assertEqual(event.name, "Event")
+        self.assertEqual(task.name, "Task")
+
+    def test_delete_task_make_default_leaves_charts_visible(self):
+        version = Version.objects.get(id=20)
+        event = UnlockEvent.objects.create(version=version, name="Event", ordering=10)
+        task = UnlockTask.objects.create(event=event, name="Task", ordering=10)
+        song = create_song(id="dt_song", version=version, title="DT Song")
+        chart = create_chart(song=song, difficulty_id=3, rating=14, hidden=False)
+        ChartUnlock.objects.create(task=task, chart=chart)
+
+        response = self.client.post(reverse("delete_task", args=[task.id]))
+
+        self.assertRedirects(response, reverse("manage_unlock_event", args=[event.id]))
+        self.assertFalse(UnlockTask.objects.filter(id=task.id).exists())
+        chart.refresh_from_db()
+        self.assertFalse(chart.hidden)
+
+    def test_delete_task_rehide_only_hides_orphaned_charts(self):
+        version = Version.objects.get(id=20)
+        event = UnlockEvent.objects.create(version=version, name="Event", ordering=10)
+        task1 = UnlockTask.objects.create(event=event, name="Task 1", ordering=10)
+        task2 = UnlockTask.objects.create(event=event, name="Task 2", ordering=20)
+        song = create_song(id="rh_song", version=version, title="RH Song")
+        orphan_chart = create_chart(song=song, difficulty_id=3, rating=14, hidden=False)
+        shared_chart = create_chart(song=song, difficulty_id=4, rating=17, hidden=False)
+        ChartUnlock.objects.create(task=task1, chart=orphan_chart)
+        ChartUnlock.objects.create(task=task1, chart=shared_chart)
+        ChartUnlock.objects.create(task=task2, chart=shared_chart)
+
+        response = self.client.post(reverse("delete_task", args=[task1.id]), {"rehide": "1"})
+
+        self.assertRedirects(response, reverse("manage_unlock_event", args=[event.id]))
+        self.assertFalse(UnlockTask.objects.filter(id=task1.id).exists())
+        orphan_chart.refresh_from_db()
+        shared_chart.refresh_from_db()
+        self.assertTrue(orphan_chart.hidden)
+        self.assertFalse(shared_chart.hidden)
+
+    def test_delete_unlock_event_make_default_and_rehide(self):
+        version = Version.objects.get(id=20)
+        event_default = UnlockEvent.objects.create(version=version, name="Defaulted Event", ordering=10)
+        task_default = UnlockTask.objects.create(event=event_default, name="T1", ordering=10)
+        song1 = create_song(id="ed_song1", version=version, title="ED Song 1")
+        chart1 = create_chart(song=song1, difficulty_id=3, rating=13, hidden=False)
+        ChartUnlock.objects.create(task=task_default, chart=chart1)
+
+        resp1 = self.client.post(reverse("delete_unlock_event", args=[event_default.id]))
+        self.assertRedirects(resp1, reverse("manage_unlocks"))
+        self.assertFalse(UnlockEvent.objects.filter(id=event_default.id).exists())
+        chart1.refresh_from_db()
+        self.assertFalse(chart1.hidden)
+
+        event_rehide = UnlockEvent.objects.create(version=version, name="Rehide Event", ordering=20)
+        task_rehide = UnlockTask.objects.create(event=event_rehide, name="T2", ordering=10)
+        other_event = UnlockEvent.objects.create(version=version, name="Other Event", ordering=30)
+        other_task = UnlockTask.objects.create(event=other_event, name="Other Task", ordering=10)
+        song2 = create_song(id="ed_song2", version=version, title="ED Song 2")
+        orphan_chart = create_chart(song=song2, difficulty_id=3, rating=15, hidden=False)
+        shared_chart = create_chart(song=song2, difficulty_id=4, rating=18, hidden=False)
+        ChartUnlock.objects.create(task=task_rehide, chart=orphan_chart)
+        ChartUnlock.objects.create(task=task_rehide, chart=shared_chart)
+        ChartUnlock.objects.create(task=other_task, chart=shared_chart)
+
+        resp2 = self.client.post(reverse("delete_unlock_event", args=[event_rehide.id]), {"rehide": "1"})
+        self.assertRedirects(resp2, reverse("manage_unlocks"))
+        self.assertFalse(UnlockEvent.objects.filter(id=event_rehide.id).exists())
+        self.assertFalse(UnlockTask.objects.filter(id=task_rehide.id).exists())
+        orphan_chart.refresh_from_db()
+        shared_chart.refresh_from_db()
+        self.assertTrue(orphan_chart.hidden)
+        self.assertFalse(shared_chart.hidden)
+
+    def test_delete_endpoints_require_post_and_staff(self):
+        version = Version.objects.get(id=20)
+        event = UnlockEvent.objects.create(version=version, name="Event", ordering=10)
+        task = UnlockTask.objects.create(event=event, name="Task", ordering=10)
+
+        self.assertEqual(self.client.get(reverse("delete_unlock_event", args=[event.id])).status_code, 405)
+        self.assertEqual(self.client.get(reverse("delete_task", args=[task.id])).status_code, 405)
+
+        non_staff = DjangoUser.objects.create_user(username="nonstaff3", email="ns3@example.com", is_staff=False)
+        self.client.force_login(non_staff)
+        self.assertEqual(self.client.post(reverse("delete_unlock_event", args=[event.id])).status_code, 403)
+        self.assertEqual(self.client.post(reverse("delete_task", args=[task.id])).status_code, 403)
+
+        self.client.logout()
+        self.assertEqual(self.client.post(reverse("delete_unlock_event", args=[event.id])).status_code, 403)
+        self.assertEqual(self.client.post(reverse("delete_task", args=[task.id])).status_code, 403)
+        self.assertTrue(UnlockEvent.objects.filter(id=event.id).exists())
+        self.assertTrue(UnlockTask.objects.filter(id=task.id).exists())

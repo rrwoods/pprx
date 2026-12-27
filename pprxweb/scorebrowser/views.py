@@ -9,8 +9,8 @@ from django.core.mail import EmailMessage
 from django.db import transaction
 from django.db.models import Count, Max
 from django.db.models.functions import Lower
-from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
-from django.shortcuts import redirect, render
+from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotAllowed, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
@@ -1089,13 +1089,113 @@ def new_golden_league_song(request):
 	return redirect('manage_golden_league/{}'.format(task.event.id))
 
 
-def delete_task(request, task_id):
-	user = get_user(request)
-	if not user.django_user.is_staff:
+def _is_staff(request):
+	"""Return whether the request is from an authenticated staff user."""
+	return request.user.is_authenticated and request.user.is_staff
+
+
+def _require_staff_post(request):
+	"""Enforce POST and staff authentication for unlock-admin mutation endpoints."""
+	if request.method != 'POST':
+		return HttpResponseNotAllowed(['POST'])
+	if not _is_staff(request):
+		return HttpResponseForbidden('Forbidden')
+	return None
+
+
+def _rename_unlock_record(request, model_cls, record_id):
+	"""Validate and persist a trimmed name for an UnlockEvent or UnlockTask."""
+	error_response = _require_staff_post(request)
+	if error_response is not None:
+		return error_response
+
+	name = request.POST.get('name', '').strip()
+	if not name:
+		return JsonResponse({'error': 'Name cannot be empty.'}, status=400)
+
+	record = get_object_or_404(model_cls, id=record_id)
+	record.name = name
+	record.save(update_fields=['name'])
+	return JsonResponse({'id': record.id, 'name': record.name})
+
+
+def _delete_unlock_target(target, chart_unlock_filter, rehide):
+	"""Delete an unlock event or task and optionally re-hide orphaned charts."""
+	with transaction.atomic():
+		affected_chart_ids = []
+		if rehide:
+			affected_chart_ids = list(
+				ChartUnlock.objects.filter(**chart_unlock_filter)
+				.values_list('chart_id', flat=True)
+				.distinct()
+			)
+		target.delete()
+		if rehide and affected_chart_ids:
+			remaining_chart_ids = set(
+				ChartUnlock.objects.filter(chart_id__in=affected_chart_ids)
+				.values_list('chart_id', flat=True)
+			)
+			orphaned_chart_ids = [cid for cid in affected_chart_ids if cid not in remaining_chart_ids]
+			if orphaned_chart_ids:
+				Chart.objects.filter(id__in=orphaned_chart_ids).update(hidden=True)
+
+
+def manage_unlock_event(request, event_id):
+	"""Display and manage tasks belonging to a single UnlockEvent."""
+	if not _is_staff(request):
 		return redirect('forbidden')
 
-	UnlockTask.objects.get(id=task_id).delete()
+	event = get_object_or_404(UnlockEvent.objects.select_related('group', 'version'), id=event_id)
+	tasks = (
+		UnlockTask.objects.filter(event=event)
+		.order_by('ordering', 'id')
+		.prefetch_related('chartunlock_set__chart__song', 'chartunlock_set__chart__difficulty')
+	)
+	task_rows = []
+	for task in tasks:
+		charts = [
+			f"{cu.chart.song.title} ({cu.chart.difficulty.name} {cu.chart.rating})"
+			for cu in task.chartunlock_set.all()
+		]
+		task_rows.append({'task': task, 'charts': charts})
+
+	return render(request, 'scorebrowser/manage_unlock_event.html', {
+		'event': event,
+		'taskRows': task_rows,
+	})
+
+
+def rename_unlock_event(request, event_id):
+	"""Rename an UnlockEvent via staff-only AJAX POST."""
+	return _rename_unlock_record(request, UnlockEvent, event_id)
+
+
+def rename_unlock_task(request, task_id):
+	"""Rename an UnlockTask via staff-only AJAX POST."""
+	return _rename_unlock_record(request, UnlockTask, task_id)
+
+
+def delete_unlock_event(request, event_id):
+	"""Delete an UnlockEvent via staff-only POST, optionally re-hiding orphaned charts."""
+	error_response = _require_staff_post(request)
+	if error_response is not None:
+		return error_response
+
+	event = get_object_or_404(UnlockEvent, id=event_id)
+	_delete_unlock_target(event, {'task__event_id': event_id}, rehide=bool(request.POST.get('rehide')))
 	return redirect('manage_unlocks')
+
+
+def delete_task(request, task_id):
+	"""Delete an UnlockTask via staff-only POST, optionally re-hiding orphaned charts."""
+	error_response = _require_staff_post(request)
+	if error_response is not None:
+		return error_response
+
+	task = get_object_or_404(UnlockTask, id=task_id)
+	event_id = task.event_id
+	_delete_unlock_target(task, {'task_id': task_id}, rehide=bool(request.POST.get('rehide')))
+	return redirect('manage_unlock_event', event_id=event_id)
 
 
 def unlock_chart_collection(request, pageTitle, namePlaceholder):

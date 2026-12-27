@@ -4,6 +4,10 @@
 
 {% block title %}PPR X Unlocks management{% endblock %}
 
+{% block scripts %}
+	<script src="{% static 'manage-unlocks-2.3.0.js' %}"></script>
+{% endblock %}
+
 {% block content %}
 	<h1>Unlocks management</h1>
 
@@ -76,15 +80,36 @@
 					<th>Event</th>
 					<th>Progressive</th>
 					<th>Tasks</th>
+					<th>Actions</th>
 				</tr>
 			</thead>
 			<tbody>
 				{% for event in events %}
 					<tr>
 						<td>{% if event.group %}{{ event.group.name }}{% else %}—{% endif %}</td>
-						<td>{{ event.name }}</td>
+						<td class="rename-cell">
+							<span class="rename-label" data-rename-target-event-id="{{ event.id }}">{{ event.name }}</span>
+							<button type="button" class="rename-toggle" data-rename-url="{% url 'rename_unlock_event' event.id %}">Rename</button>
+							<span class="rename-editor" hidden>
+								<input type="text" class="rename-input">
+								<button type="button" class="rename-save">Save</button>
+								<button type="button" class="rename-cancel">Cancel</button>
+								<span class="rename-error"></span>
+							</span>
+						</td>
 						<td>{% if event.progressive %}Yes{% else %}No{% endif %}</td>
-						<td>{{ event.task_count }}</td>
+						<td><a href="{% url 'manage_unlock_event' event.id %}">{{ event.task_count }} task{{ event.task_count|pluralize }}</a></td>
+						<td>
+							<form method="POST" action="{% url 'delete_unlock_event' event.id %}" class="inline-form confirm-delete-form" data-confirm-message="Delete event '{{ event.name }}' and all its tasks? Affected charts will be made default.">
+								{% csrf_token %}
+								<input type="submit" value="Delete (make default)">
+							</form>
+							<form method="POST" action="{% url 'delete_unlock_event' event.id %}" class="inline-form confirm-delete-form" data-confirm-message="Delete event '{{ event.name }}' and all its tasks? Orphaned charts will be re-hidden.">
+								{% csrf_token %}
+								<input type="hidden" name="rehide" value="1">
+								<input type="submit" value="Delete &amp; re-hide">
+							</form>
+						</td>
 					</tr>
 				{% endfor %}
 			</tbody>

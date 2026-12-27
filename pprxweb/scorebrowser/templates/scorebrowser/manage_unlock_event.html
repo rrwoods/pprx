@@ -1,0 +1,67 @@
+{% extends "scorebrowser/base.html" %}
+{% load static %}
+
+{% block title %}PPR X Event tasks - {{ event.name }}{% endblock %}
+
+{% block scripts %}
+	<script src="{% static 'manage-unlocks-2.3.0.js' %}"></script>
+{% endblock %}
+
+{% block content %}
+	<p><a href="{% url 'manage_unlocks' %}">Back to unlocks management</a></p>
+
+	<h1>{{ event.name }}</h1>
+	<p>
+		Group: {% if event.group %}{{ event.group.name }}{% else %}—{% endif %} |
+		Version: {{ event.version.name }} |
+		Progressive: {% if event.progressive %}Yes{% else %}No{% endif %}
+	</p>
+
+	{% if taskRows %}
+		<table id="event-tasks-table">
+			<thead>
+				<tr>
+					<th>Task</th>
+					<th>Charts</th>
+					<th>Actions</th>
+				</tr>
+			</thead>
+			<tbody>
+				{% for row in taskRows %}
+					<tr>
+						<td class="rename-cell">
+							<span class="rename-label">{{ row.task.name }}</span>
+							<button type="button" class="rename-toggle" data-rename-url="{% url 'rename_unlock_task' row.task.id %}">Rename</button>
+							<span class="rename-editor" hidden>
+								<input type="text" class="rename-input">
+								<button type="button" class="rename-save">Save</button>
+								<button type="button" class="rename-cancel">Cancel</button>
+								<span class="rename-error"></span>
+							</span>
+						</td>
+						<td>
+							{% if row.charts %}
+								{{ row.charts|length }} chart{{ row.charts|length|pluralize }}: {{ row.charts|join:", " }}
+							{% else %}
+								0 charts
+							{% endif %}
+						</td>
+						<td>
+							<form method="POST" action="{% url 'delete_task' row.task.id %}" class="inline-form confirm-delete-form" data-confirm-message="Delete task '{{ row.task.name }}'? Affected charts will be made default.">
+								{% csrf_token %}
+								<input type="submit" value="Delete (make default)">
+							</form>
+							<form method="POST" action="{% url 'delete_task' row.task.id %}" class="inline-form confirm-delete-form" data-confirm-message="Delete task '{{ row.task.name }}'? Orphaned charts will be re-hidden.">
+								{% csrf_token %}
+								<input type="hidden" name="rehide" value="1">
+								<input type="submit" value="Delete &amp; re-hide">
+							</form>
+						</td>
+					</tr>
+				{% endfor %}
+			</tbody>
+		</table>
+	{% else %}
+		<p>No tasks for this event.</p>
+	{% endif %}
+{% endblock %}
