@@ -8,7 +8,7 @@
 {% block scripts %}
 	<script src="https://cdn.datatables.net/1.13.1/js/jquery.dataTables.min.js"></script>
 	<script src="https://unpkg.com/htmx.org@1.9.7"></script>
-	<script src="{% static 'scores-2.2.15.js' %}"></script>
+	<script src="{% static 'scores.js' %}"></script>
 	<link rel="stylesheet" href="https://cdn.datatables.net/1.13.1/css/jquery.dataTables.min.css">
 {% endblock %}
 
@@ -271,6 +271,7 @@
 	<div style="display: none" id="life4-reqs" data-json="{{ life4_reqs }}"></div>
 	<div style="display: none" id="allow-ajax" data-x="{{ same_user }}"></div>
 	<div style="display: none" id="requirement-targets" data-json="{{ requirement_targets }}"></div>
+	<div style="display: none" id="ranks-url" data-x="{% static 'ranks.json' %}"></div>
 	<table id="scores" class="row-border hover scores-table" width="100%"></table>
 
 	<p class="unhide-container" hidden>

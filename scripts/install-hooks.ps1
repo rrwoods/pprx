@@ -4,6 +4,7 @@ $preCommitPath = ".git/hooks/pre-commit"
 $preCommitContent = @'
 #!/bin/sh
 set -e
+python scripts/check_static_versions.py --staged
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-lf.ps1 -Fix
 git update-index --again
 '@

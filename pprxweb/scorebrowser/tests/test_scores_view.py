@@ -67,6 +67,19 @@ class ScoresViewTests(PPRXTestCase):
         self.assertContains(response, "Stale Test Song")
         self.assertContains(response, "980000")
 
+    def test_scores_renders_unversioned_script_and_ranks_url(self):
+        response = self._create_user_with_score_and_get(
+            synchronization_started_at=None,
+            song_id="song_static",
+            title="Static Test Song",
+            score=950000,
+            clear_type=3,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'src="/static/scores.js"')
+        self.assertContains(response, 'id="ranks-url" data-x="/static/ranks.json"')
+
 
 class ScoresViewVisibilityTests(PPRXTestCase):
     PRIVATE, ADMIN_ONLY, PUBLIC = 0, 1, 2

@@ -24,12 +24,12 @@ jobs:
         python-version: '3.10'
         cache: pip
     - parallel:
-      - name: Check versioned JS filenames and template references
+      - name: Check static asset references and VERSION bumps
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            python scripts/check_js_versions.py --base "origin/${{ github.base_ref }}"
+            python scripts/check_static_versions.py --base "origin/${{ github.base_ref }}"
           else
-            python scripts/check_js_versions.py --base HEAD~1
+            python scripts/check_static_versions.py --base HEAD~1
           fi
       - name: Install Dependencies
         run: |

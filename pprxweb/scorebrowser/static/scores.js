@@ -356,7 +356,7 @@ $(document).ready(function () {
 		clearTypeIcons[2] = ' ❗'
 	}
 
-	reqsPromise = fetch("/static/ranks-2.2.12.json").then(x => x.json())
+	reqsPromise = fetch($("#ranks-url").data("x")).then(x => x.json())
 
 	csrfToken = getCookie('csrftoken')
 	romanizeTitles = $("#romanize-titles").data("x") === "True"

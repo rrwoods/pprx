@@ -39,7 +39,7 @@ Bare `python` is the system interpreter, which has no Django. Humans enter the e
 ### Git conventions
 
 Prefer linear git history:
-- **Versioned JS**: When editing a versioned file in `pprxweb/scorebrowser/static/` (`*-X.Y.Z.js`), rename it with a semantic-version bump strictly newer than the highest existing version across all such JS files (`Z` for patches, `Y` for added functionality, `X` for breaking changes) and update `{% static %}` references in templates (enforced by `scripts/check_js_versions.py`).
+- **Static asset versioning**: When adding, modifying, or deleting `.js`, `.css`, or `.json` files in `pprxweb/scorebrowser/static/`, bump the semantic version in `pprxweb/VERSION` (`Z` for patches, `Y` for added functionality, `X` for breaking changes; enforced by `scripts/check_static_versions.py`, which also validates all template `{% static %}` references). Keep static filenames unversioned—WhiteNoise `CompressedManifestStaticFilesStorage` handles cache-busting.
 - **Line endings**: Universal LF is strictly enforced. Automated pre-commit hook runs `scripts/check-lf.ps1 -Fix` followed by `git update-index --again`.
 - **Synchronous commit execution**: Set `WaitMsBeforeAsync: 10000` when executing `git commit` so pre-commit hooks complete synchronously.
 - **Commit subject length**: Commit subject lines must be 50 characters or fewer (enforced by `.git/hooks/commit-msg`).

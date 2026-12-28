@@ -73,7 +73,7 @@ Offline batch processing pipeline executed out-of-band:
   1. Resolves authenticated user, permissions, and profile visibility (public, friends, staff-only).
   2. Queries all `Chart` records, `UserScore` (filtered by `current=True`), and `UserChartAux` (bookmarks, notes, LIFE4 clears).
   3. Evaluates cabinet and region locks (White cab vs Gold cab vs Gold-only) and progressive unlock events.
-  4. Generates a monolithic JSON array representing all charts in the game with calculated goal distance, quality rank, and visibility states, injected into the `scores.html` template for client-side rendering via DataTables (`scores-2.2.10.js`).
+  4. Generates a monolithic JSON array representing all charts in the game with calculated goal distance, quality rank, and visibility states, injected into the `scores.html` template for client-side rendering via DataTables (`scores.js`).
 
 ---
 
