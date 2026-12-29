@@ -1241,10 +1241,8 @@ $(document).ready(function () {
 	reqsPromise.then(ranks => {
 		goalsById = {}
 		goalsByLevel = []
-		acceptsHigherLevel = []
 		for (let level = 1; level <= 19; level++) {
 			goalsByLevel[level] = []
-			acceptsHigherLevel[level] = []
 		}
 		for (goal of ranks.goals) {
 			goalsById[goal.id] = goal
@@ -1253,12 +1251,9 @@ $(document).ready(function () {
 				goal.under = []
 				goal.shadow = []
 				goal.meets = []
-				goalsByLevel[goal.d].push(goal)
-
-				if (goal.higher_diff) {
-					for (higher = goal.d+1; higher <= 19; higher++) {
-						acceptsHigherLevel[higher].push(goal)
-					}
+				const maxRating = goal.higher_diff ? 19 : goal.d
+				for (let rating = goal.d; rating <= maxRating; rating++) {
+					goalsByLevel[rating].push(goal)
 				}
 
 				if (goal.clear_type === 'sdp') {
@@ -1548,7 +1543,8 @@ $(document).ready(function () {
 				let requiredClear = 1
 				if (goal.clear_type) {
 					requiredClear = clearTypeNumbers[goal.clear_type]
-				} else if (goal.score && (goal.song_count === 1)) {
+				} else if (goal.score && (goal.song_count === 1) && (d.difficulty.rating === goal.d)) {
+					// Only the goal's own rating waived the clear for a single score.
 					requiredClear = 0
 				}
 				if (scoreMet && countForAverage && (realClearType >= requiredClear)) {
@@ -1564,14 +1560,6 @@ $(document).ready(function () {
 					if (d.default_chart) {
 						goal.under.push(this)
 					}
-				}
-			}
-
-			for (goal of acceptsHigherLevel[d.difficulty.rating]) {
-				const scoreMet = (!(goal.score) || (d.score >= goal.score))
-				const requiredClear = goal.clear_type ? clearTypeNumbers[goal.clear_type] : 1
-				if (scoreMet && (realClearType >= requiredClear)) {
-					goal.meets.push(this)
 				}
 			}
 
