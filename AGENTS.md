@@ -21,6 +21,10 @@ Single-context layout (`GLOSSARY.md` + `docs/adr/`). See `docs/agents/domain.md`
 - `docs/architecture.md`: Transitional scaffold for cross-cutting pipelines and operational landmines.
   - **Pruning gate**: Whenever refactoring or adding tests to areas documented here, check if the complexity has been pushed behind clean seams or codified into tests. If so, propose deleting this document.
 
+### Coding standards
+
+Consult `CODING_STANDARDS.md` when writing or reviewing code.
+
 ## Python environment
 
 Run all Python through the `pprx` virtualenv's interpreter, `~\Envs\pprx\Scripts\python.exe` (macOS/Linux: `~/.virtualenvs/pprx/bin/python`). Django and everything in `pprxweb/requirements.txt` live there, and it runs inside the sandbox:
